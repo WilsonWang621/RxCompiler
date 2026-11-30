@@ -4,8 +4,10 @@ BUILD_COMPILER ?= ./scripts/build.sh
 CLANG ?= clang-22
 
 # Execution stages link the C runtime. Semantic-only tests need just the compiler.
-RUNTIME_BUILD = $(CLANG) --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 \
-    -O2 -fno-builtin -mllvm -riscv-no-aliases -S src/runtime/runtime.c -o {runtime}
+RUNTIME_BUILD = if command -v "$(CLANG)" >/dev/null 2>&1; then \
+    $(CLANG) --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 \
+        -O2 -fno-builtin -mllvm -riscv-no-aliases -S src/runtime/runtime.c -o {runtime}; \
+    else cp src/runtime/runtime.s {runtime}; fi
 BUILD = $(BUILD_COMPILER) $(if $(filter semantic,$(strip $(STAGE))),,&& $(RUNTIME_BUILD))
 
 # Parse, resolve names and check types without generating IR.
