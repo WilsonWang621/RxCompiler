@@ -39,18 +39,17 @@ private:
         for(const auto &irBlock : ir.blocks){
             auto &block = *blockMap.at(irBlock.get());
 
-            const auto emit = [&](MachineOpcode opcode, std::vector<MachineOperand> operands){
+            const auto emit = [&](MachineOpcode opcode, std::vector<MachineOperand> operands){//把一条指令追加到当前 MIR 块
                 block.instructions.push_back({opcode, std::move(operands)});
             };
 
-            const auto use = [&](const IRValue &value) -> VirtualReg{
+            const auto use = [&](const IRValue &value) -> VirtualReg{ //把一个 IR 值变成可读取的寄存器操作数
                 if(!value.name.empty()){
                     return {valueMap.at(value.name), RegisterRole::Use};
                 }
 
                 const auto id = machine.createVirtualReg();
-                emit(MachineOpcode::Li,
-                     {VirtualReg{id, RegisterRole::Def}, Immediate{value.bits}});
+                emit(MachineOpcode::Li, {VirtualReg{id, RegisterRole::Def}, Immediate{value.bits}});
                 return {id, RegisterRole::Use};
             };
 
@@ -90,8 +89,7 @@ private:
                             const auto falseTarget = BlockRef{
                                 blockMap.at(instruction.destination.at(1))
                             };
-                            emit(MachineOpcode::BrCond,
-                                 {condition, target, falseTarget});
+                            emit(MachineOpcode::BrCond, {condition, target, falseTarget});
                         }
                         break;
                     }
@@ -100,13 +98,11 @@ private:
                             emit(MachineOpcode::Ret, {});
                         }
                         else{
-                            emit(MachineOpcode::Ret,
-                                 {use(instruction.operands.front())});
+                            emit(MachineOpcode::Ret, {use(instruction.operands.front())});
                         }
                         break;
                     default:
-                        throw std::runtime_error(
-                            "unsupported IR opcode: " + std::to_string(static_cast<int>(instruction.opcode)));
+                        throw std::runtime_error("unsupported IR opcode: " + std::to_string(static_cast<int>(instruction.opcode)));
                 }
             }
         }
