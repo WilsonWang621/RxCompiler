@@ -1,6 +1,7 @@
 # Commands for the C++ compiler. See README-EN.md or README-ZH.md.
 COMPILER ?= ./target/compiler
 BUILD_COMPILER ?= ./scripts/build.sh
+CLANG ?= clang-22
 
 # Execution stages link the C runtime. Semantic-only tests need just the compiler.
 RUNTIME_BUILD = $(CLANG) --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 \

@@ -9,7 +9,6 @@ VERBOSE ?= false
 FILTER ?=
 # Default to semantic checks. Select ir for LLVM validation, or STAGE= for all stages.
 STAGE ?= semantic
-CLANG ?= clang-22
 COMPILE_TIMEOUT ?= 30
 RUN_TIMEOUT ?= 10
 
