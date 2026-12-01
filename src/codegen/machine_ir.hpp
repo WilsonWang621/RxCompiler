@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -8,7 +9,7 @@
 struct MachineBasicBlock;
 
 enum class MachineOpcode{
-    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret
+    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy
 };
 
 enum class RegisterRole{Def, Use};
