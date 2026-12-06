@@ -9,7 +9,8 @@
 struct MachineBasicBlock;
 
 enum class MachineOpcode{
-    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy, FrameAddr, Call
+    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy, FrameAddr, Call,
+    Divu, Rem, Remu, And, Or, Xor, Sll, Srl, Sra, Sltu, Sltiu, Xori, Lbu, Sb
 };
 
 enum class RegisterRole{Def, Use};

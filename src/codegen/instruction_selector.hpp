@@ -71,17 +71,16 @@ private:
                 const auto def = [&]{ //查当前 IR 指令的结果名，返回带 Def 标记的虚拟寄存器，表示这条指令写入它
                     return VirtualReg{valueMap.at(instruction.result.value().name), RegisterRole::Def};
                 };
-                const auto emitBinary = [&](MachineOpcode opcode, bool swapOperands = false){
+                const auto emitBinary = [&](MachineOpcode opcode){
                     const auto dst = def();
-                    auto lhs = use(instruction.operands.at(0));
-                    auto rhs = use(instruction.operands.at(1));
-                    if(swapOperands) std::swap(lhs, rhs);
+                    const auto lhs = use(instruction.operands.at(0));
+                    const auto rhs = use(instruction.operands.at(1));
                     emit(opcode, {dst, lhs, rhs});
                 };
 
                 switch(instruction.opcode){
                     case IROpcode::Alloca:{
-                        if(!isWordType(instruction.allocatedType)){
+                        if(!isWordType(instruction.allocatedType) && instruction.allocatedType != IRType::I1){
                             throw std::runtime_error("unsupported alloca type");
                         }
                         const auto layout = storageLayout(instruction.allocatedType);
@@ -90,18 +89,22 @@ private:
                         emit(MachineOpcode::FrameAddr, {def(), slot});
                         break;
                     }
-                    case IROpcode::Load:
-                        if(!isWordType(instruction.result.value().type)){
+                    case IROpcode::Load:{
+                        const auto &type = instruction.result.value().type;
+                        if(!isWordType(type) && type != IRType::I1){
                             throw std::runtime_error("unsupported load type");
                         }
-                        emit(MachineOpcode::Lw, {def(), use(instruction.operands.at(0)), Immediate{0}});
+                        const auto opcode = type == IRType::I1 ? MachineOpcode::Lbu : MachineOpcode::Lw;
+                        emit(opcode, {def(), use(instruction.operands.at(0)), Immediate{0}});
                         break;
+                    }
                     case IROpcode::Store:{
                         const auto &value = instruction.operands.at(0);
-                        if(!isWordType(value.type)){
+                        if(!isWordType(value.type) && value.type != IRType::I1){
                             throw std::runtime_error("unsupported store type");
                         }
-                        emit(MachineOpcode::Sw, {use(value), use(instruction.operands.at(1)), Immediate{0}});
+                        const auto opcode = value.type == IRType::I1 ? MachineOpcode::Sb : MachineOpcode::Sw;
+                        emit(opcode, {use(value), use(instruction.operands.at(1)), Immediate{0}});
                         break;
                     }
                     case IROpcode::Add:
@@ -111,11 +114,54 @@ private:
                         emitBinary(MachineOpcode::Sub);
                         break;
                     case IROpcode::ICmp:{
-                        const auto predicate = instruction.predicate;
-                        if(predicate != IRComparePredicate::Slt && predicate != IRComparePredicate::Sgt){
-                            throw std::runtime_error("unsupported ICmp predicate");
+                        using Op = MachineOpcode;
+                        using Pred = IRComparePredicate;
+                        using Role = RegisterRole;
+
+                        const auto dst = def();
+                        const auto lhs = use(instruction.operands.at(0));
+                        const auto rhs = use(instruction.operands.at(1));
+                        const bool isI1 = instruction.operands.at(0).type == IRType::I1;
+
+                        const auto emitLess = [&](Op opcode, VirtualReg left, VirtualReg right, bool invert){
+                            if(isI1 && opcode == Op::Slt){
+                                // 有符号 i1 中，位模式 1 表示 -1，顺序与寄存器里的 0/1 相反。
+                                opcode = Op::Sltu;
+                                std::swap(left, right);
+                            }
+                            if(invert){
+                                const auto id = machine.createVirtualReg();
+                                emit(opcode, {VirtualReg{id, Role::Def}, left, right});
+                                emit(Op::Xori, {dst, VirtualReg{id, Role::Use}, Immediate{1}});
+                            }
+                            else{
+                                emit(opcode, {dst, left, right});
+                            }
+                        };
+
+                        switch(instruction.predicate){
+                            case Pred::Slt: emitLess(Op::Slt, lhs, rhs, false); break;
+                            case Pred::Sgt: emitLess(Op::Slt, rhs, lhs, false); break;
+                            case Pred::Sle: emitLess(Op::Slt, rhs, lhs, true); break;
+                            case Pred::Sge: emitLess(Op::Slt, lhs, rhs, true); break;
+                            case Pred::Ult: emitLess(Op::Sltu, lhs, rhs, false); break;
+                            case Pred::Ugt: emitLess(Op::Sltu, rhs, lhs, false); break;
+                            case Pred::Ule: emitLess(Op::Sltu, rhs, lhs, true); break;
+                            case Pred::Uge: emitLess(Op::Sltu, lhs, rhs, true); break;
+                            case Pred::Eq:
+                            case Pred::Ne:{
+                                const auto id = machine.createVirtualReg();
+                                emit(Op::Xor, {VirtualReg{id, Role::Def}, lhs, rhs});
+                                const VirtualReg difference{id, Role::Use};
+                                if(instruction.predicate == Pred::Eq){
+                                    emit(Op::Sltiu, {dst, difference, Immediate{1}});
+                                }
+                                else{
+                                    emit(Op::Sltu, {dst, PhysicalReg{0, Role::Use}, difference});
+                                }
+                                break;
+                            }
                         }
-                        emitBinary(MachineOpcode::Slt, predicate == IRComparePredicate::Sgt);
                         break;
                     }
                     case IROpcode::Br:{
@@ -159,6 +205,43 @@ private:
                         emit(MachineOpcode::Call, std::move(operands));
                         break;
                     }
+                    case IROpcode::Mul:
+                        emitBinary(MachineOpcode::Mul);
+                        break;
+                    case IROpcode::SDiv:
+                        emitBinary(MachineOpcode::Div);
+                        break;
+                    case IROpcode::UDiv:
+                        emitBinary(MachineOpcode::Divu);
+                        break;
+                    case IROpcode::SRem:
+                        emitBinary(MachineOpcode::Rem);
+                        break;
+                    case IROpcode::URem:
+                        emitBinary(MachineOpcode::Remu);
+                        break;
+                    case IROpcode::And:
+                        emitBinary(MachineOpcode::And);
+                        break;
+                    case IROpcode::Or:
+                        emitBinary(MachineOpcode::Or);
+                        break;
+                    case IROpcode::Xor:
+                        emitBinary(MachineOpcode::Xor);
+                        break;
+                    case IROpcode::Shl:
+                        emitBinary(MachineOpcode::Sll);
+                        break;
+                    case IROpcode::LShr:
+                        emitBinary(MachineOpcode::Srl);
+                        break;
+                    case IROpcode::AShr:
+                        emitBinary(MachineOpcode::Sra);
+                        break;
+                    case IROpcode::ZExt:
+                        // i1 在虚拟寄存器中已经用整字的 0 或 1 表示。
+                        emit(MachineOpcode::Copy, {def(), use(instruction.operands.at(0))});
+                        break;
                     default:
                         throw std::runtime_error("unsupported IR opcode: " + std::to_string(static_cast<int>(instruction.opcode)));
                 }

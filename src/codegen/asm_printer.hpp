@@ -52,13 +52,27 @@ private:
         const auto label = [&](std::size_t index) -> const std::string &{
             return blockLabel(operands[index], labels);
         };
+        const auto printMemory = [&](const char *mnemonic){
+            requireOperands(3);
+            out << '\t' << mnemonic << " x" << reg(0) << ", " << imm(2) << "(x" << reg(1) << ")\n";
+        };
 
         switch(instruction.opcode){
             case Op::Add: printBinary("add", operands, out); break;
             case Op::Sub: printBinary("sub", operands, out); break;
             case Op::Mul: printBinary("mul", operands, out); break;
             case Op::Div: printBinary("div", operands, out); break;
+            case Op::Divu: printBinary("divu", operands, out); break;
+            case Op::Rem: printBinary("rem", operands, out); break;
+            case Op::Remu: printBinary("remu", operands, out); break;
+            case Op::And: printBinary("and", operands, out); break;
+            case Op::Or: printBinary("or", operands, out); break;
+            case Op::Xor: printBinary("xor", operands, out); break;
+            case Op::Sll: printBinary("sll", operands, out); break;
+            case Op::Srl: printBinary("srl", operands, out); break;
+            case Op::Sra: printBinary("sra", operands, out); break;
             case Op::Slt: printBinary("slt", operands, out); break;
+            case Op::Sltu: printBinary("sltu", operands, out); break;
             case Op::Li:
                 requireOperands(2);
                 out << "\tli x" << reg(0) << ", " << imm(1) << '\n';
@@ -71,12 +85,18 @@ private:
                 requireOperands(3);
                 out << "\taddi x" << reg(0) << ", x" << reg(1) << ", " << imm(2) << '\n';
                 break;
-            case Op::Lw:
-            case Op::Sw:
+            case Op::Sltiu:
                 requireOperands(3);
-                out << (instruction.opcode == Op::Lw ? "\tlw x" : "\tsw x")
-                    << reg(0) << ", " << imm(2) << "(x" << reg(1) << ")\n";
+                out << "\tsltiu x" << reg(0) << ", x" << reg(1) << ", " << imm(2) << '\n';
                 break;
+            case Op::Xori:
+                requireOperands(3);
+                out << "\txori x" << reg(0) << ", x" << reg(1) << ", " << imm(2) << '\n';
+                break;
+            case Op::Lw: printMemory("lw"); break;
+            case Op::Sw: printMemory("sw"); break;
+            case Op::Lbu: printMemory("lbu"); break;
+            case Op::Sb: printMemory("sb"); break;
             case Op::Jump:
                 requireOperands(1);
                 out << "\tj " << label(0) << '\n';

@@ -16,17 +16,20 @@ public:
         constexpr std::uint8_t sp = 2; //x2表示stack pointer
         constexpr std::uint8_t ra = 1;
 
+        // 1. 准备需要放进栈帧的对象
         const auto hasCall = std::any_of(function.blocks.begin(), function.blocks.end(), [](const auto &block){
             return std::any_of(block->instructions.begin(), block->instructions.end(), [](const auto &instruction){
                 return instruction.opcode == Op::Call;
             });
         });
-        if(hasCall) function.stackObjects.push_back({4, 4});
+        if(hasCall) function.stackObjects.push_back({4, 4}); //用于保存 ra
+        //第一个 4 是大小，第二个 4 是对齐要求。追加在末尾也让已有的栈槽编号保持有效
 
         const auto alignUp = [](std::uint64_t size, std::uint32_t alignment){
             return (size + alignment - 1) / alignment * alignment;
         };
 
+        //2. 算出每个对象的偏移和整个帧的大小
         std::vector<std::uint32_t> offsets;
         offsets.reserve(function.stackObjects.size());
         std::uint64_t size = 0;
@@ -42,6 +45,7 @@ public:
             size += object.size;
         }
 
+        //3. 把 FrameIndex 改写成实际的访存地址
         const auto frameSize = static_cast<std::uint32_t>(alignUp(size, stackAlignment));
         const auto adjustSp = [](std::uint32_t bits) -> MachineInstruction{
             return {Op::Addi, {PhysicalReg{sp, Role::Def}, PhysicalReg{sp, Role::Use}, Immediate{bits}}};
@@ -80,6 +84,7 @@ public:
             }
         }
 
+        //4. 插入函数入口和返回路径的栈操作
         if(frameSize && !function.blocks.empty()){
             auto prologue = std::make_unique<MachineBasicBlock>();
             prologue->name = "prologue";
