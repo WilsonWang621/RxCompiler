@@ -4,7 +4,6 @@
 #include "calling_convention.hpp"
 #include "frame_layout.hpp"
 #include "instruction_selector.hpp"
-#include "phi_elimination.hpp"
 #include "register_allocator.hpp"
 
 #include <sstream>
@@ -14,7 +13,6 @@ class CodeGenerator{ // 消费 IRModule；各阶段逐步实现，未实现时�
 private:
     InstructionSelector instructionSelector_;
     CallingConvention callingConvention_;
-    PhiElimination phiElimination_;
     RegisterAllocator registerAllocator_;
     FrameLayout frameLayout_;
     AsmPrinter asmPrinter_;
@@ -24,7 +22,6 @@ public:
         auto machineModule = instructionSelector_.select(module);
         for(auto &function : machineModule.functions){
             callingConvention_.lower(*function);
-            phiElimination_.run(*function);
             registerAllocator_.allocate(*function);
             frameLayout_.apply(*function);
         }

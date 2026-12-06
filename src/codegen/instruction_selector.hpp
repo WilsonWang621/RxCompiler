@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
-class InstructionSelector{ // 将现有 IR 转换成机器 IR，保留调用和 phi 等待降低的操作。
+class InstructionSelector{ // 将现有 IR 转换成机器 IR。
 private:
     static void selectFunction(const IRFunction &ir, MachineFunction &machine){
         machine.name = ir.name;

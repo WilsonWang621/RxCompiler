@@ -10,9 +10,9 @@ public:
     void apply(MachineFunction &function) const{
         using Op = MachineOpcode;
         using Role = RegisterRole;
-        constexpr std::uint32_t stackAlignment = 16;
+        constexpr std::uint32_t stackAlignment = 16; //标准 RISC‑V ABI 要求栈指针按 16 字节对齐
         constexpr std::uint32_t maxFrameSize = 2032; // Largest aligned positive ADDI immediate.
-        constexpr std::uint8_t sp = 2;
+        constexpr std::uint8_t sp = 2; //x2表示stack pointer
 
         const auto alignUp = [](std::uint64_t size, std::uint32_t alignment){
             return (size + alignment - 1) / alignment * alignment;

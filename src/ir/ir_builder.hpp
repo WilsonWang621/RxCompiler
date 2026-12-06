@@ -39,6 +39,4 @@ public:
     void createReturn(std::optional<IRValue> value = std::nullopt); // 与当前返回类型匹配。
     void createIf(IRValue condition, IRBasicBlock &ifBlock, IRBasicBlock &elseBlock);
     void createBranch(IRBasicBlock &destination);  //生成一条无条件跳转指令，终结当前基本块，但是不改变builder的插入位置，比如：br label %if.end.0
-    void createBreak();
-
 };

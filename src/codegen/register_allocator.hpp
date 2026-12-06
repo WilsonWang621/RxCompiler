@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-class RegisterAllocator{ // 分配物理寄存器或栈位置
+class RegisterAllocator{ // 分配物理寄存器或栈位置  ——spill all strategy
 public:
     void allocate(MachineFunction &function) const{
         using Op = MachineOpcode;
