@@ -86,6 +86,15 @@ private:
                 out << "\tbne x" << reg(0) << ", x0, " << label(1)
                     << "\n\tj " << label(2) << '\n';
                 break;
+            case Op::Call:{
+                const auto *symbol = std::get_if<SymbolRef>(&operands.at(0));
+                if(!symbol || symbol->name.empty()) throw std::logic_error("expected a direct call symbol");
+                for(std::size_t i = 1; i < operands.size(); ++i){
+                    registerId(operands[i]);
+                }
+                out << "\tcall " << symbol->name << '\n';
+                break;
+            }
             case Op::Ret:
                 requireOperands(0);
                 out << "\tret\n";

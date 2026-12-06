@@ -9,7 +9,7 @@
 struct MachineBasicBlock;
 
 enum class MachineOpcode{
-    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy
+    Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy, FrameAddr, Call
 };
 
 enum class RegisterRole{Def, Use};
@@ -27,15 +27,15 @@ struct Immediate{
     std::uint32_t bits; // RV32 的原始位模式。
 };
 
-struct BlockRef{
+struct BlockRef{  // 指向 跳到当前函数里的哪个基本块
     const MachineBasicBlock *block;
 };
 
-struct FrameIndex{
+struct FrameIndex{  //访问当前栈帧里的哪个栈对象
     std::uint32_t id;
 };
 
-struct SymbolRef{
+struct SymbolRef{  //MIR 中通过名字引用汇编符号的操作数 eg.保存call的目标函数名
     std::string name;
 };
 
@@ -47,8 +47,9 @@ struct MachineStackObj{
 };
 
 struct MachineInstruction{
-    // 后续增加 RV32IM 操作码、寄存器、立即数、符号和栈对象等操作数。
     MachineOpcode opcode;
+    // Call: SymbolRef, 可选 vreg Def, 按序排列的 vreg Use。
+    // 调用约定降低后，符号后的操作数记录物理实参寄存器和调用破坏。
     std::vector<MachineOperand> operands;
 };
 
