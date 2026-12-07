@@ -15,6 +15,8 @@ public:
         constexpr std::uint8_t defRegister = 5; // t0
         constexpr std::uint8_t firstUseRegister = 6; // t1
         constexpr std::uint8_t lastUseRegister = 7; // t2
+        static_assert(codegenScratchRegister != defRegister &&
+                      (codegenScratchRegister < firstUseRegister || codegenScratchRegister > lastUseRegister));
 
         const auto firstSlot = function.stackObjects.size();
         std::vector<std::vector<MachineInstruction>> rewrittenBlocks;

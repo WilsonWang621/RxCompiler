@@ -1,6 +1,7 @@
 #pragma once
 
 #include "asm_printer.hpp"
+#include "branch_relaxation.hpp"
 #include "calling_convention.hpp"
 #include "frame_layout.hpp"
 #include "instruction_selector.hpp"
@@ -15,6 +16,7 @@ private:
     CallingConvention callingConvention_;
     RegisterAllocator registerAllocator_;
     FrameLayout frameLayout_;
+    BranchRelaxation branchRelaxation_;
     AsmPrinter asmPrinter_;
 
 public:
@@ -24,6 +26,7 @@ public:
             callingConvention_.lower(*function);
             registerAllocator_.allocate(*function);
             frameLayout_.apply(*function);
+            branchRelaxation_.apply(*function);
         }
         std::ostringstream out;
         asmPrinter_.print(machineModule, out);

@@ -11,8 +11,12 @@ struct MachineBasicBlock;
 
 enum class MachineOpcode{
     Li, Add, Sub, Mul, Div, Slt, Jump, BrCond, Ret, Lw, Sw, Addi, Copy, FrameAddr, Call,
-    Divu, Rem, Remu, And, Or, Xor, Sll, Srl, Sra, Sltu, Sltiu, Xori, Lbu, Sb
+    Divu, Rem, Remu, And, Or, Xor, Sll, Srl, Sra, Sltu, Sltiu, Xori, Lbu, Sb,
+    BranchNonzero, FarBranch, LongBranch, LongJump
 };
+
+// t3 保留给寄存器分配后的栈地址和跳转展开。
+inline constexpr std::uint8_t codegenScratchRegister = 28;
 
 enum class RegisterRole{Def, Use};
 struct VirtualReg{
@@ -27,6 +31,17 @@ struct PhysicalReg{
 
 struct Immediate{
     std::uint32_t bits; // RV32 的原始位模式。
+
+    std::int64_t signedValue() const{
+        constexpr std::int64_t signBit = std::int64_t{1} << 31;
+        const auto value = static_cast<std::int64_t>(bits);
+        return value < signBit ? value : value - 2 * signBit;
+    }
+
+    bool fitsSigned12() const{
+        const auto value = signedValue();
+        return value >= -2048 && value <= 2047;
+    }
 };
 
 struct BlockRef{  // 指向 跳到当前函数里的哪个基本块
@@ -88,3 +103,8 @@ struct MachineFunction{
 struct MachineModule{
     std::vector<std::unique_ptr<MachineFunction>> functions;
 };
+
+inline std::string codegenInstructionContext(const std::string &function, const std::string &block,
+                                             int opcode){
+    return function + " / " + block + " / opcode " + std::to_string(opcode) + ": ";
+}

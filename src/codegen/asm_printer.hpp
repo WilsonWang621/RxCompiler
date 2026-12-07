@@ -17,12 +17,11 @@ private:
         return reg->id;
     }
 
-    static std::int64_t immediateValue(const MachineOperand &operand){
+    static std::int64_t immediateValue(const MachineOperand &operand, bool signed12){
         const auto *immediate = std::get_if<Immediate>(&operand);
         if(!immediate) throw std::logic_error("expected an RV32 immediate");
-        const auto bits = static_cast<std::int64_t>(immediate->bits);
-        constexpr std::int64_t signBit = std::int64_t{1} << 31;
-        return bits < signBit ? bits : bits - 2 * signBit;
+        if(signed12 && !immediate->fitsSigned12()) throw std::logic_error("immediate exceeds signed 12-bit range");
+        return immediate->signedValue();
     }
 
     static const std::string &blockLabel(const MachineOperand &operand, const BlockLabels &labels){
@@ -41,20 +40,27 @@ private:
     }
 
     static void printInstruction(const MachineInstruction &instruction,
-                                 const BlockLabels &labels, std::ostream &out){
+                                 const BlockLabels &labels, const std::string &currentLabel,
+                                 std::size_t instructionIndex, std::ostream &out){
         using Op = MachineOpcode;
         const auto &operands = instruction.operands;
         const auto requireOperands = [&](std::size_t count){
             if(operands.size() != count) throw std::logic_error("invalid machine instruction operand count");
         };
         const auto reg = [&](std::size_t index){ return registerId(operands[index]); };
-        const auto imm = [&](std::size_t index){ return immediateValue(operands[index]); };
+        const auto imm = [&](std::size_t index, bool signed12 = true){
+            return immediateValue(operands[index], signed12);
+        };
         const auto label = [&](std::size_t index) -> const std::string &{
             return blockLabel(operands[index], labels);
         };
         const auto printMemory = [&](const char *mnemonic){
             requireOperands(3);
             out << '\t' << mnemonic << " x" << reg(0) << ", " << imm(2) << "(x" << reg(1) << ")\n";
+        };
+        const auto printLongJump = [&](const std::string &target){
+            out << "\tlla x" << unsigned(codegenScratchRegister) << ", " << target
+                << "\n\tjalr x0, 0(x" << unsigned(codegenScratchRegister) << ")\n";
         };
 
         switch(instruction.opcode){
@@ -75,7 +81,7 @@ private:
             case Op::Sltu: printBinary("sltu", operands, out); break;
             case Op::Li:
                 requireOperands(2);
-                out << "\tli x" << reg(0) << ", " << imm(1) << '\n';
+                out << "\tli x" << reg(0) << ", " << imm(1, false) << '\n';
                 break;
             case Op::Copy:
                 requireOperands(2);
@@ -101,11 +107,24 @@ private:
                 requireOperands(1);
                 out << "\tj " << label(0) << '\n';
                 break;
-            case Op::BrCond:
-                requireOperands(3);
-                out << "\tbne x" << reg(0) << ", x0, " << label(1)
-                    << "\n\tj " << label(2) << '\n';
+            case Op::LongJump:
+                requireOperands(1);
+                printLongJump(label(0));
                 break;
+            case Op::BranchNonzero:
+                requireOperands(2);
+                out << "\tbne x" << reg(0) << ", x0, " << label(1) << '\n';
+                break;
+            case Op::FarBranch:
+            case Op::LongBranch:{
+                requireOperands(2);
+                const auto skip = currentLabel + "_skip_" + std::to_string(instructionIndex);
+                out << "\tbeq x" << reg(0) << ", x0, " << skip << '\n';
+                if(instruction.opcode == Op::LongBranch) printLongJump(label(1));
+                else out << "\tj " << label(1) << '\n';
+                out << skip << ":\n";
+                break;
+            }
             case Op::Call:{
                 const auto *symbol = std::get_if<SymbolRef>(&operands.at(0));
                 if(!symbol || symbol->name.empty()) throw std::logic_error("expected a direct call symbol");
@@ -139,9 +158,17 @@ public:
             if(!function.isInternal) out << "\t.globl " << function.name << '\n';
             out << function.name << ":\n";
             for(const auto &block : function.blocks){
-                out << labels.at(block.get()) << ":\n";
-                for(const auto &instruction : block->instructions){
-                    printInstruction(instruction, labels, out);
+                const auto &currentLabel = labels.at(block.get());
+                out << currentLabel << ":\n";
+                for(std::size_t i = 0; i < block->instructions.size(); ++i){
+                    const auto &instruction = block->instructions[i];
+                    try{
+                        printInstruction(instruction, labels, currentLabel, i, out);
+                    }
+                    catch(const std::exception &error){
+                        throw std::runtime_error(codegenInstructionContext(function.name, block->name,
+                            static_cast<int>(instruction.opcode)) + error.what());
+                    }
                 }
             }
         }

@@ -71,6 +71,10 @@ private:
                 const auto def = [&]{ //查当前 IR 指令的结果名，返回带 Def 标记的虚拟寄存器，表示这条指令写入它
                     return VirtualReg{valueMap.at(instruction.result.value().name), RegisterRole::Def};
                 };
+                const auto selectionError = [&](const std::string &message){
+                    return std::runtime_error(codegenInstructionContext(ir.name, block.name,
+                        static_cast<int>(instruction.opcode)) + message);
+                };
                 const auto emitBinary = [&](MachineOpcode opcode){
                     const auto dst = def();
                     const auto lhs = use(instruction.operands.at(0));
@@ -81,7 +85,7 @@ private:
                 switch(instruction.opcode){
                     case IROpcode::Alloca:{
                         if(!isWordType(instruction.allocatedType) && instruction.allocatedType != IRType::I1){
-                            throw std::runtime_error("unsupported alloca type");
+                            throw selectionError("unsupported alloca type");
                         }
                         const auto layout = storageLayout(instruction.allocatedType);
                         const FrameIndex slot{static_cast<std::uint32_t>(machine.stackObjects.size())};
@@ -92,7 +96,7 @@ private:
                     case IROpcode::Load:{
                         const auto &type = instruction.result.value().type;
                         if(!isWordType(type) && type != IRType::I1){
-                            throw std::runtime_error("unsupported load type");
+                            throw selectionError("unsupported load type");
                         }
                         const auto opcode = type == IRType::I1 ? MachineOpcode::Lbu : MachineOpcode::Lw;
                         emit(opcode, {def(), use(instruction.operands.at(0)), Immediate{0}});
@@ -101,7 +105,7 @@ private:
                     case IROpcode::Store:{
                         const auto &value = instruction.operands.at(0);
                         if(!isWordType(value.type) && value.type != IRType::I1){
-                            throw std::runtime_error("unsupported store type");
+                            throw selectionError("unsupported store type");
                         }
                         const auto opcode = value.type == IRType::I1 ? MachineOpcode::Sb : MachineOpcode::Sw;
                         emit(opcode, {use(value), use(instruction.operands.at(1)), Immediate{0}});
@@ -173,7 +177,7 @@ private:
                         }
                         else{
                             const auto condition = use(instruction.operands.at(0));
-                            const auto falseTarget = BlockRef{ //condition = true 不做处理，正常向下走 
+                            const auto falseTarget = BlockRef{
                                 blockMap.at(instruction.destination.at(1))
                             };
                             emit(MachineOpcode::BrCond, {condition, target, falseTarget});
@@ -192,13 +196,13 @@ private:
                         std::vector<MachineOperand> operands{SymbolRef{instruction.callee}};
                         if(instruction.result){
                             if(!isCallValueType(instruction.result->type)){
-                                throw std::runtime_error("unsupported call result type: " + instruction.callee);
+                                throw selectionError("unsupported call result type: " + instruction.callee);
                             }
                             operands.push_back(def());
                         }
                         for(const auto &argument : instruction.operands){
                             if(!isCallValueType(argument.type)){
-                                throw std::runtime_error("unsupported call argument type: " + instruction.callee);
+                                throw selectionError("unsupported call argument type: " + instruction.callee);
                             }
                             operands.push_back(use(argument));
                         }
@@ -243,7 +247,7 @@ private:
                         emit(MachineOpcode::Copy, {def(), use(instruction.operands.at(0))});
                         break;
                     default:
-                        throw std::runtime_error("unsupported IR opcode: " + std::to_string(static_cast<int>(instruction.opcode)));
+                        throw selectionError("unsupported IR opcode");
                 }
             }
         }
