@@ -129,7 +129,7 @@ private:
                                 opcode = Op::Sltu;
                                 std::swap(left, right);
                             }
-                            if(invert){
+                            if(invert){  // a <= b 等价于 !(b < a)
                                 const auto id = machine.createVirtualReg();
                                 emit(opcode, {VirtualReg{id, Role::Def}, left, right});
                                 emit(Op::Xori, {dst, VirtualReg{id, Role::Use}, Immediate{1}});
@@ -168,12 +168,12 @@ private:
                         const auto target = BlockRef{
                             blockMap.at(instruction.destination.at(0))
                         };
-                        if(instruction.operands.empty()){
+                        if(instruction.operands.empty()){  //无条件跳转
                             emit(MachineOpcode::Jump, {target});
                         }
                         else{
                             const auto condition = use(instruction.operands.at(0));
-                            const auto falseTarget = BlockRef{
+                            const auto falseTarget = BlockRef{ //condition = true 不做处理，正常向下走 
                                 blockMap.at(instruction.destination.at(1))
                             };
                             emit(MachineOpcode::BrCond, {condition, target, falseTarget});

@@ -3,6 +3,7 @@
 #include "machine_ir.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -12,7 +13,9 @@ public:
         using Op = MachineOpcode;
         using Role = RegisterRole;
         constexpr std::uint32_t stackAlignment = 16; //标准 RISC‑V ABI 要求栈指针按 16 字节对齐
-        constexpr std::uint32_t maxFrameSize = 2032; // Largest aligned positive ADDI immediate.
+        constexpr std::uint32_t wordSize = 4;
+        constexpr std::uint32_t maxStackOffset = 2047; // 有符号 12 位立即数的正上限。
+        constexpr std::uint32_t maxFrameSize = maxStackOffset / stackAlignment * stackAlignment;
         constexpr std::uint8_t sp = 2; //x2表示stack pointer
         constexpr std::uint8_t ra = 1;
 
@@ -22,7 +25,7 @@ public:
                 return instruction.opcode == Op::Call;
             });
         });
-        if(hasCall) function.stackObjects.push_back({4, 4}); //用于保存 ra
+        if(hasCall) function.stackObjects.push_back({wordSize, wordSize}); //用于保存 ra
         //第一个 4 是大小，第二个 4 是对齐要求。追加在末尾也让已有的栈槽编号保持有效
 
         const auto alignUp = [](std::uint64_t size, std::uint32_t alignment){
@@ -32,7 +35,11 @@ public:
         //2. 算出每个对象的偏移和整个帧的大小
         std::vector<std::uint32_t> offsets;
         offsets.reserve(function.stackObjects.size());
-        std::uint64_t size = 0;
+        if(function.maxOutgoingStackArgs > maxFrameSize / wordSize){
+            throw std::runtime_error("stack frame is too large");
+        }
+        // 出参区从 0(sp) 开始，局部对象、spill 槽和保存槽排在后面。
+        std::uint64_t size = function.maxOutgoingStackArgs * wordSize;
         for(const auto &object : function.stackObjects){
             if(object.alignment == 0 || object.alignment > stackAlignment || (object.alignment & (object.alignment - 1)) != 0){
                 throw std::runtime_error("unsupported stack object alignment");
@@ -45,7 +52,7 @@ public:
             size += object.size;
         }
 
-        //3. 把 FrameIndex 改写成实际的访存地址
+        //3. 把栈槽操作数改写成实际的访存地址
         const auto frameSize = static_cast<std::uint32_t>(alignUp(size, stackAlignment));
         const auto adjustSp = [](std::uint32_t bits) -> MachineInstruction{
             return {Op::Addi, {PhysicalReg{sp, Role::Def}, PhysicalReg{sp, Role::Use}, Immediate{bits}}};
@@ -54,26 +61,43 @@ public:
         const auto accessRa = [raOffset](Op opcode, Role role) -> MachineInstruction{
             return {opcode, {PhysicalReg{ra, role}, PhysicalReg{sp, Role::Use}, Immediate{raOffset}}};
         };
-        const auto canUseFrameIndex = [](Op opcode){
-            return opcode == Op::Lw || opcode == Op::Sw || opcode == Op::FrameAddr;
+        const auto stackOffset = [&](const MachineInstruction &instruction) -> std::optional<std::uint32_t>{
+            const auto opcode = instruction.opcode;
+            if(opcode != Op::Lw && opcode != Op::Sw && opcode != Op::FrameAddr) return std::nullopt;
+
+            const auto &address = instruction.operands.at(1);
+            if(const auto *slot = std::get_if<FrameIndex>(&address)){
+                if(slot->id >= offsets.size()) throw std::logic_error("invalid frame index");
+                return offsets[slot->id];
+            }
+            if(const auto *slot = std::get_if<OutgoingStackArg>(&address)){
+                if(opcode != Op::Sw || slot->index >= function.maxOutgoingStackArgs){
+                    throw std::logic_error("invalid outgoing stack argument");
+                }
+                return static_cast<std::uint32_t>(slot->index * wordSize);
+            }
+            if(const auto *slot = std::get_if<IncomingStackArg>(&address)){
+                if(opcode != Op::Lw) throw std::logic_error("invalid incoming stack argument");
+                if(slot->index > (maxStackOffset - frameSize) / wordSize){
+                    throw std::runtime_error("incoming stack argument offset is too large");
+                }
+                // 入口已下移 sp，跨过本函数的帧才能读到调用者的出参区。
+                return static_cast<std::uint32_t>(frameSize + slot->index * wordSize);
+            }
+            return std::nullopt;
         };
 
         for(const auto &block : function.blocks){
             for(const auto &instruction : block->instructions){
-                if(!canUseFrameIndex(instruction.opcode)) continue;
-                if(const auto *slot = std::get_if<FrameIndex>(&instruction.operands.at(1))){
-                    if(slot->id >= offsets.size()) throw std::logic_error("invalid frame index");
-                }
+                stackOffset(instruction);
             }
         }
 
         for(auto &block : function.blocks){
             auto &instructions = block->instructions;
             for(auto &instruction : instructions){
-                if(!canUseFrameIndex(instruction.opcode)) continue;
-                if(const auto *slot = std::get_if<FrameIndex>(&instruction.operands.at(1))){
-                    const auto offset = offsets[slot->id];
-                    instruction.operands.push_back(Immediate{offset});
+                if(const auto offset = stackOffset(instruction)){
+                    instruction.operands.push_back(Immediate{*offset});
                     instruction.operands[1] = PhysicalReg{sp, Role::Use};
                     if(instruction.opcode == Op::FrameAddr) instruction.opcode = Op::Addi;
                 }

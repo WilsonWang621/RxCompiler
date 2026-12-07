@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -36,11 +37,20 @@ struct FrameIndex{  //访问当前栈帧里的哪个栈对象
     std::uint32_t id;
 };
 
+struct IncomingStackArg{
+    std::size_t index; // 调用者传入的栈参数，从第 9 个参数开始编号为 0。
+};
+
+struct OutgoingStackArg{
+    std::size_t index; // 传给被调用者的栈参数，从第 9 个参数开始编号为 0。
+};
+
 struct SymbolRef{  //MIR 中通过名字引用汇编符号的操作数 eg.保存call的目标函数名
     std::string name;
 };
 
-using MachineOperand = std::variant<VirtualReg, PhysicalReg, Immediate, BlockRef, FrameIndex, SymbolRef>;
+using MachineOperand = std::variant<VirtualReg, PhysicalReg, Immediate, BlockRef, FrameIndex, SymbolRef,
+                                    IncomingStackArg, OutgoingStackArg>;
 
 struct MachineStackObj{
     std::uint64_t size; //这块空间占多少字节
@@ -68,6 +78,7 @@ struct MachineFunction{
     std::vector<std::uint32_t> parameterRegs;
     std::vector<MachineStackObj> stackObjects;
     std::uint32_t nextVirtualReg = 0;
+    std::size_t maxOutgoingStackArgs = 0; // 本函数各调用点所需栈实参槽数的最大值。
 
     std::uint32_t createVirtualReg(){
         return nextVirtualReg++;
