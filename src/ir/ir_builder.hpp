@@ -24,7 +24,7 @@ public:
     void setInsertPoint(IRBasicBlock &block); // 当前函数内切换，不重置编号。
     bool isTerminated() const; // 查询当前块；未设置插入位置时抛出异常。
 
-    IRValue createAlloca(IRType type); // I1/I32/Ptr 的栈槽，返回 Ptr。
+    IRValue createAlloca(IRType type); // 为指定类型分配栈空间，返回 Ptr。
     IRValue createEntryAlloca(IRType type); // 插入函数入口，不改变当前插入位置，避免循环中重复分配。
     IRValue createLoad(IRType type, IRValue address);
     void createStore(IRValue value, IRValue address); // 按 value.type 写入。

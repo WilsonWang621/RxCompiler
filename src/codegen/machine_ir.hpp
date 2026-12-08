@@ -74,7 +74,8 @@ struct MachineStackObj{
 
 struct MachineInstruction{
     MachineOpcode opcode;
-    // Call: SymbolRef, 可选 vreg Def, 按序排列的 vreg Use。
+    // Call: SymbolRef, 可选标量结果 vreg Def, 按序排列的 vreg Use。
+    // 聚合返回区地址是第一个 vreg Use。
     // 调用约定降低后，符号后的操作数记录物理实参寄存器和调用破坏。
     std::vector<MachineOperand> operands;
 };
@@ -89,7 +90,8 @@ struct MachineFunction{
     bool isInternal = false;
     std::vector<std::unique_ptr<MachineBasicBlock>> blocks;
 
-    // 按形参顺序保存 vreg 编号，由 CallingConvention 建立入口定义。
+    // 按调用顺序保存 vreg 编号，聚合返回区地址在最前。
+    // 由 CallingConvention 建立入口定义。
     std::vector<std::uint32_t> parameterRegs;
     std::vector<MachineStackObj> stackObjects;
     std::uint32_t nextVirtualReg = 0;

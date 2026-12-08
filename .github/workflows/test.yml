@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build compiler, semantic tests and IR regressions
+    name: Build compiler, semantic tests, IR and CodeGen regressions
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -66,6 +66,15 @@ jobs:
           set -o pipefail
           make test STAGE=ir FILTER=official:codegen VERBOSE=true BUILD='$(RUNTIME_BUILD)' 2>&1 | tee target/ci/ir.log
 
+      - name: Run all official CodeGen tests and assemble with Clang 22
+        id: codegen
+        shell: bash
+        run: |
+          set -o pipefail
+          make test STAGE=codegen FILTER=official:codegen VERBOSE=true BUILD='$(RUNTIME_BUILD)' \
+            CODEGEN='$(COMPILER) --stage codegen {source} -o {output} && $(CLANG) --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 -c {output} -o /dev/null' \
+            2>&1 | tee target/ci/codegen.log
+
       - name: Write CI summary
         if: always()
         shell: bash
@@ -74,6 +83,7 @@ jobs:
           SEMANTIC_OUTCOME: ${{ steps.semantic.outcome }}
           REIMU_OUTCOME: ${{ steps.reimu.outcome }}
           IR_OUTCOME: ${{ steps.ir.outcome }}
+          CODEGEN_OUTCOME: ${{ steps.codegen.outcome }}
         run: |
           {
             echo '## Rx compiler CI record'
@@ -87,6 +97,7 @@ jobs:
             printf '| Semantic tests | `%s` |\n' "${SEMANTIC_OUTCOME}"
             printf '| REIMU build | `%s` |\n' "${REIMU_OUTCOME}"
             printf '| Official IR suite | `%s` |\n' "${IR_OUTCOME}"
+            printf '| Official CodeGen suite and Clang assembly | `%s` |\n' "${CODEGEN_OUTCOME}"
             if [ -f target/ci/semantic.log ]; then
               echo
               echo '```text'
@@ -97,6 +108,12 @@ jobs:
               echo
               echo '```text'
               tail -n 3 target/ci/ir.log
+              echo '```'
+            fi
+            if [ -f target/ci/codegen.log ]; then
+              echo
+              echo '```text'
+              tail -n 3 target/ci/codegen.log
               echo '```'
             fi
           } >> "${GITHUB_STEP_SUMMARY}"

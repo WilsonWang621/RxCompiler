@@ -5,12 +5,16 @@
 #include "../ir/module.hpp"
 #include "machine_ir.hpp"
 
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
 
 class InstructionSelector{ // 将现有 IR 转换成机器 IR。
 private:
+    using FunctionMap = std::unordered_map<std::string, const IRFunction *>;
+
     static bool isWordType(const IRType &type){
         return type == IRType::I32 || type == IRType::Ptr;
     }
@@ -19,7 +23,11 @@ private:
         return isWordType(type) || type == IRType::I1;
     }
 
-    static void selectFunction(const IRFunction &ir, MachineFunction &machine){ //把一个 IRFunction 转成一个 MachineFunction
+    static bool isAggregateType(const IRType &type){
+        return type.kind() == IRType::Array || type.kind() == IRType::Struct;
+    }
+
+    static void selectFunction(const IRFunction &ir, const FunctionMap &functions, MachineFunction &machine){
         // 先为基本块和IR值建立映射
         machine.name = ir.name;
         machine.isInternal = ir.isInternal;
@@ -29,7 +37,12 @@ private:
         //IR 值名 → vreg 编号。先登记形参，再登记每条有 result 的指令
         std::unordered_map<std::string, std::uint32_t> valueMap;
 
-        //形参的编号还会按声明顺序存入 parameterRegs，供 CallingConvention 生成入口处从 a0–a7 到虚拟寄存器的拷贝
+        // 聚合返回区地址占第一个参数位置。聚合形参各占一个地址字。
+        std::optional<std::uint32_t> returnAddress;
+        if(isAggregateType(ir.returnType)){
+            returnAddress = machine.createVirtualReg();
+            machine.parameterRegs.push_back(*returnAddress);
+        }
         for(const auto &parameter : ir.parameters){
             const auto id = machine.createVirtualReg();
             valueMap.emplace(parameter.name, id);
@@ -57,9 +70,18 @@ private:
                 block.instructions.push_back({opcode, std::move(operands)});
             };
 
-            const auto use = [&](const IRValue &value) -> VirtualReg{ //把一个 IR 值变成可读取的寄存器操作数
+            const auto allocateStackObject = [&](VirtualReg address, IRStorageLayout layout){
+                const FrameIndex slot{static_cast<std::uint32_t>(machine.stackObjects.size())};
+                machine.stackObjects.push_back({layout.size, layout.alignment});
+                emit(MachineOpcode::FrameAddr, {address, slot});
+            };
+
+            const auto use = [&](const IRValue &value) -> VirtualReg{ // 聚合 vreg 保存临时区地址，标量 vreg 保存值。
                 if(!value.name.empty()){
                     return {valueMap.at(value.name), RegisterRole::Use};
+                }
+                if(isAggregateType(value.type)){
+                    throw std::runtime_error(ir.name + " / " + block.name + ": unsupported aggregate constant");
                 }
 
                 const auto id = machine.createVirtualReg();
@@ -72,8 +94,15 @@ private:
                     return VirtualReg{valueMap.at(instruction.result.value().name), RegisterRole::Def};
                 };
                 const auto selectionError = [&](const std::string &message){
-                    return std::runtime_error(codegenInstructionContext(ir.name, block.name,
-                        static_cast<int>(instruction.opcode)) + message);
+                    return std::runtime_error(codegenInstructionContext(ir.name, block.name, static_cast<int>(instruction.opcode)) + message);
+                };
+                const auto copyAggregate = [&](const char *callee, VirtualReg destination, VirtualReg source, std::uint64_t size){
+                    if(size == 0) return;
+                    if(size > std::numeric_limits<std::uint32_t>::max()){
+                        throw selectionError("aggregate copy size exceeds RV32 address range");
+                    }
+                    const auto bytes = use(IRValue{IRType::I32, "", static_cast<std::uint32_t>(size)});
+                    emit(MachineOpcode::Call, {SymbolRef{callee}, destination, source, bytes});
                 };
                 const auto emitBinary = [&](MachineOpcode opcode){
                     const auto dst = def();
@@ -84,17 +113,57 @@ private:
 
                 switch(instruction.opcode){
                     case IROpcode::Alloca:{
-                        if(!isWordType(instruction.allocatedType) && instruction.allocatedType != IRType::I1){
+                        if(instruction.allocatedType == IRType::Void){
                             throw selectionError("unsupported alloca type");
                         }
-                        const auto layout = storageLayout(instruction.allocatedType);
-                        const FrameIndex slot{static_cast<std::uint32_t>(machine.stackObjects.size())};
-                        machine.stackObjects.push_back({layout.size, layout.alignment});
-                        emit(MachineOpcode::FrameAddr, {def(), slot});
+                        allocateStackObject(def(), storageLayout(instruction.allocatedType));
+                        break;
+                    }
+                    case IROpcode::GetElementPtr:{
+                        const auto base = use(instruction.operands.at(0));
+                        const auto addConstantOffset = [&](std::uint32_t offset){
+                            const Immediate immediate{offset};
+                            if(immediate.fitsSigned12()){
+                                emit(MachineOpcode::Addi, {def(), base, immediate});
+                            }
+                            else{
+                                const auto offsetReg = use(IRValue{IRType::I32, "", offset});
+                                emit(MachineOpcode::Add, {def(), base, offsetReg});
+                            }
+                        };
+                        if(instruction.arrayType.kind() == IRType::Array){
+                            // Vec 也用数组 GEP，步长只取元素的完整大小。
+                            const auto stride = static_cast<std::uint32_t>(storageLayout(instruction.arrayType.elementType()).size);
+                            const auto &index = instruction.operands.at(1);
+                            if(index.name.empty()){
+                                addConstantOffset(index.bits * stride);
+                            }
+                            else{
+                                const auto indexReg = use(index);
+                                const auto strideReg = use(IRValue{IRType::I32, "", stride});
+                                const auto offsetReg = machine.createVirtualReg();
+                                emit(MachineOpcode::Mul, {VirtualReg{offsetReg, RegisterRole::Def}, indexReg, strideReg});
+                                emit(MachineOpcode::Add, {def(), base, VirtualReg{offsetReg, RegisterRole::Use}});
+                            }
+                        }
+                        else{
+                            if(!instruction.structure || instruction.fieldIndex >= instruction.structure->fields.size()){
+                                throw selectionError("invalid struct field address");
+                            }
+                            addConstantOffset(static_cast<std::uint32_t>(structFieldOffset(*instruction.structure, instruction.fieldIndex)));
+                        }
                         break;
                     }
                     case IROpcode::Load:{
                         const auto &type = instruction.result.value().type;
+                        if(isAggregateType(type)){
+                            const auto layout = storageLayout(type);
+                            const auto snapshot = def();
+                            allocateStackObject(snapshot, layout);
+                            // 私有快照与源对象不重叠，在此处完成取值。
+                            copyAggregate("memcpy", VirtualReg{snapshot.id, RegisterRole::Use}, use(instruction.operands.at(0)), layout.size);
+                            break;
+                        }
                         if(!isWordType(type) && type != IRType::I1){
                             throw selectionError("unsupported load type");
                         }
@@ -104,6 +173,11 @@ private:
                     }
                     case IROpcode::Store:{
                         const auto &value = instruction.operands.at(0);
+                        if(isAggregateType(value.type)){
+                            const auto destination = use(instruction.operands.at(1));
+                            copyAggregate("memmove", destination, use(value), storageLayout(value.type).size);
+                            break;
+                        }
                         if(!isWordType(value.type) && value.type != IRType::I1){
                             throw selectionError("unsupported store type");
                         }
@@ -185,26 +259,52 @@ private:
                         break;
                     }
                     case IROpcode::Ret:
-                        if(instruction.operands.empty()){
+                        if(returnAddress){
+                            // 返回区由调用者单独分配，写完后直接返回。
+                            copyAggregate("memcpy", VirtualReg{*returnAddress, RegisterRole::Use},
+                                use(instruction.operands.at(0)), storageLayout(ir.returnType).size);
+                            emit(MachineOpcode::Ret, {});
+                        }
+                        else if(instruction.operands.empty()){
                             emit(MachineOpcode::Ret, {});
                         }
                         else{
                             emit(MachineOpcode::Ret, {use(instruction.operands.front())});
                         }
                         break;
-                    case IROpcode::Call:{ //Call [SymbolRef, 可选结果, 实参...]
+                    case IROpcode::Call:{
+                        const auto &callee = *functions.at(instruction.callee);
                         std::vector<MachineOperand> operands{SymbolRef{instruction.callee}};
                         if(instruction.result){
-                            if(!isCallValueType(instruction.result->type)){
+                            const auto &type = instruction.result->type;
+                            if(isAggregateType(type) && !callee.isDeclaration){
+                                const auto address = def();
+                                allocateStackObject(address, storageLayout(type));
+                                operands.emplace_back(VirtualReg{address.id, RegisterRole::Use});
+                            }
+                            else if(isCallValueType(type)){
+                                operands.push_back(def());
+                            }
+                            else{
                                 throw selectionError("unsupported call result type: " + instruction.callee);
                             }
-                            operands.push_back(def());
                         }
                         for(const auto &argument : instruction.operands){
-                            if(!isCallValueType(argument.type)){
+                            if(isAggregateType(argument.type) && !callee.isDeclaration){
+                                // 每个按值实参使用独立副本，即使多个实参来自同一个值。
+                                const auto layout = storageLayout(argument.type);
+                                const auto id = machine.createVirtualReg();
+                                allocateStackObject(VirtualReg{id, RegisterRole::Def}, layout);
+                                const VirtualReg address{id, RegisterRole::Use};
+                                copyAggregate("memcpy", address, use(argument), layout.size);
+                                operands.push_back(address);
+                            }
+                            else if(isCallValueType(argument.type)){
+                                operands.push_back(use(argument));
+                            }
+                            else{
                                 throw selectionError("unsupported call argument type: " + instruction.callee);
                             }
-                            operands.push_back(use(argument));
                         }
                         emit(MachineOpcode::Call, std::move(operands));
                         break;
@@ -255,12 +355,17 @@ private:
 
 public:
     MachineModule select(const IRModule &ir) const{
+        FunctionMap functions;
+        for(const auto &function : ir.functions()){
+            functions.emplace(function->name, function.get());
+        }
+
         MachineModule machine;
         for(const auto &irFunction : ir.functions()){ //外层遍历 IRModule，为每个有函数体的 IR 函数创建一个 MachineFunction
             if(irFunction->isDeclaration) continue;
 
             auto function = std::make_unique<MachineFunction>();
-            selectFunction(*irFunction, *function);
+            selectFunction(*irFunction, functions, *function);
             machine.functions.push_back(std::move(function));
         }
         return machine;
