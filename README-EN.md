@@ -15,6 +15,8 @@ A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/
 - `--stage codegen` lowers the same IR module to RV32IM/ILP32 assembly. The backend handles scalar operations, control flow, register and stack arguments, large stack frames and long branches, and by-value array and struct arguments and returns.
 - The test runner executes optimization fixtures through CodeGen and records REIMU cycles. The compiler currently has no optimization pass.
 
+The first RV32IM backend scores `0.019528` in the local OJ simulation with all 13 official optimization cases passing. [Performance baseline and comparison workflow](benchmarks/README.md)
+
 ## Project layout
 
 ```text
