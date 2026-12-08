@@ -71,8 +71,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make test STAGE=codegen FILTER=official:codegen VERBOSE=true BUILD='$(RUNTIME_BUILD)' \
-            CODEGEN='$(COMPILER) --stage codegen {source} -o {output} && $(CLANG) --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 -c {output} -o /dev/null' \
+          make test STAGE=codegen FILTER=official:codegen VERBOSE=true BUILD='$(RUNTIME_BUILD)' CODEGEN_CHECK_ASSEMBLY=true \
             2>&1 | tee target/ci/codegen.log
 
       - name: Write CI summary

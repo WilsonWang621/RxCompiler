@@ -16,8 +16,10 @@ SEMANTIC = $(COMPILER) --stage semantic {source}
 # Emit LLVM IR; the test runner lowers it with Clang and executes it in REIMU.
 IR = $(COMPILER) --stage ir {source} -o {output}
 
-# The current compiler reports that code generation is not implemented.
-CODEGEN = $(COMPILER) --stage codegen {source} -o {output}
+# Emit RV32IM/ILP32 assembly. CI also validates it with the Clang assembler.
+CODEGEN_CHECK_ASSEMBLY ?= false
+CODEGEN = $(COMPILER) --stage codegen {source} -o {output} \
+    $(if $(filter true,$(CODEGEN_CHECK_ASSEMBLY)),&& "$(CLANG)" --target=riscv32-unknown-none-elf -march=rv32im -mabi=ilp32 -c {output} -o /dev/null)
 
 # Build REIMU separately before running IR/codegen/optimization tests.
 RUN = xmake run -P vendor/REIMU reimu --memory=256M --stack=1M \

@@ -7,7 +7,7 @@ BUILD_JOBS ?= 2
 VERBOSE ?= false
 # Directory paths below tests, joined with ':'; separate selections with ','.
 FILTER ?=
-# Default to semantic checks. Select ir for LLVM validation, or STAGE= for all stages.
+# Default to semantic checks. Select ir or codegen for backend tests, or STAGE= for all stages.
 STAGE ?= semantic
 COMPILE_TIMEOUT ?= 30
 RUN_TIMEOUT ?= 10

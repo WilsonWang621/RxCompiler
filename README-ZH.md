@@ -2,7 +2,7 @@
 
 [English](README-EN.md) | [简体中文](README-ZH.md)
 
-使用 C++17、ANTLR 4.13.2 和 CMake 实现的 [Rx 语言](https://acmclasscourse-2025.github.io/rx-compiler-specification/)编译器，已接入 AST 前端、语义分析和逐步扩展的 LLVM IR 生成。
+使用 C++17、ANTLR 4.13.2 和 CMake 实现的 [Rx 语言](https://acmclasscourse-2025.github.io/rx-compiler-specification/)编译器，包含 AST 前端、语义分析、LLVM IR 生成和 RV32IM 后端。
 
 ## 当前进度
 
@@ -12,20 +12,20 @@
 - `SemanticChecker` 第一轮收集顶层声明和关联项，第二轮解析声明类型、检查函数体并求值常量。
 - `--stage ast` 构建并打印 AST；`--stage semantic` 进一步执行语义检查，诊断错误时返回 1。
 - `--stage ir` 支持标量、短路运算、控制流、引用及转换、数组、结构体、普通函数和方法调用（含 unit 参数），也支持 `Box<T>`、`Vec<T>`、深拷贝和结构化相等比较。
-- `--stage codegen` 保留命令行入口，当前会报告未实现并返回退出码 2；优化阶段同样尚未实现。
-
-语义测试和 IR 测试分别运行；语义检查通过不代表对应语言功能已支持 IR 生成。
+- `--stage codegen` 将同一份 IR 模块降低为 RV32IM/ILP32 汇编，支持标量运算、控制流、寄存器和栈传参、大栈帧、长距离跳转，以及数组和结构体的按值传参与返回。
+- 测试运行器通过 CodeGen 执行优化用例并记录 REIMU 周期数。编译器的优化 pass 尚待实现。
 
 ## 项目结构
 
 ```text
 src/
   main.cpp          命令行入口
-  driver.cpp        源文件、AST、语义分析与 IR 输出流程
+  driver.cpp        源文件、AST、语义分析、IR 与汇编输出流程
   ast/              AST 节点、NodeId、源码范围与打印
   frontend/         ANTLR 解析树到 AST 的转换
   semantic/         符号、作用域、声明收集与语义结果
   ir/               IR 模型、构建器、类型降低与 AST 到 IR 的生成
+  codegen/          指令选择、RV32 调用约定、寄存器分配与汇编输出
   runtime/          提供整数 I/O 和堆分配的 C 运行时
 grammar/            ANTLR 词法与语法定义
 generated/          已生成的 ANTLR C++ 代码
@@ -54,14 +54,15 @@ make build BUILD_JOBS=4
 ./target/compiler --stage ast path/to/program.rx
 ./target/compiler --stage semantic path/to/program.rx
 ./target/compiler --stage ir path/to/program.rx -o target/program.ll
+./target/compiler --stage codegen path/to/program.rx -o target/program.s
 ./target/compiler --stage ast path/to/program.rx --dump-tree
 ```
 
 构建入口为 `scripts/build.sh`，使用 Release 配置，构建目录为 `target/build`，可执行文件为 `target/compiler`。脚本会在 `.antlr/` 缺少 ANTLR C++ runtime 4.13.2 压缩包时下载并校验 SHA-256。
 
-更新源码后，直接运行 `target/compiler` 前先执行 `make build`。测试默认构建编译器。语义测试可用 `BUILD=` 复用已有编译器，IR 测试可用 `BUILD='$(RUNTIME_BUILD)'` 复用编译器并单独构建运行时。
+更新源码后，直接运行 `target/compiler` 前先执行 `make build`。测试默认构建编译器。语义测试可用 `BUILD=` 复用已有编译器，需要执行程序的测试可用 `BUILD='$(RUNTIME_BUILD)'` 复用编译器并单独构建运行时。
 
-`--dump-tree` 会先打印 ANTLR 解析树，再打印 AST。语法错误返回 1；参数错误、输入文件无法打开、AST 构建异常或未实现阶段返回 2。
+`--dump-tree` 会先打印 ANTLR 解析树，再打印 AST。语法错误返回 1。参数错误、输入文件无法打开或编译器异常时返回 2。
 
 修改 `grammar/` 中的文法后，需要 Java，并将 ANTLR 4.13.2 工具放在 `.antlr/antlr-4.13.2-complete.jar`，然后执行：
 
@@ -108,10 +109,11 @@ AST 保存语法结构、节点 ID 与源码位置；语义结果通过 ID 存�
 | `COMPILER` | 默认 `./target/compiler`，可覆盖可执行文件路径。 |
 | `BUILD_COMPILER` | 默认 `./scripts/build.sh`，供 `make build` 和测试构建使用。 |
 | `BUILD` | 构建 C++ 编译器，并为需要执行程序的测试准备 `{runtime}`。 |
-| `RUNTIME_BUILD` | 用 `CLANG` 将 `src/runtime/runtime.c` 编译为 RV32IM/ILP32 汇编。 |
+| `RUNTIME_BUILD` | 用 `CLANG` 交叉编译 `src/runtime/runtime.c`，找不到 Clang 时复制 `src/runtime/runtime.s`。 |
 | `SEMANTIC` | 解析、名字解析与类型检查，不生成 IR。 |
 | `IR` | `$(COMPILER) --stage ir {source} -o {output}`，输出 LLVM IR。 |
-| `CODEGEN` | 调用自研编译器的 codegen 入口，目前明确报告未实现。 |
+| `CODEGEN` | `$(COMPILER) --stage codegen {source} -o {output}`，输出 RV32IM/ILP32 汇编。 |
+| `CODEGEN_CHECK_ASSEMBLY` | 默认 `false`。设为 `true` 后用 `CLANG` 汇编 CodeGen 输出，检查是否能成功生成目标文件。 |
 | `RUN` | 用 REIMU 执行 RV32IM 汇编，保存输出和周期统计。 |
 
 `make test` 默认使用 `STAGE=semantic`，通过 `scripts/test.py` 发现 `tests/` 下的 manifest 并调用自己的 C++ 编译器：
@@ -144,7 +146,7 @@ c++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/ast \
 ./target/tests/unit/scope_test
 ```
 
-`STAGE` 可设为 `semantic`、`ir`、`codegen` 或 `optimization`，`STAGE=` 选择全部阶段。自研 RV32IM 后端仍待实现，当前用 `STAGE=ir` 通过 Clang 和 REIMU 验证生成结果。
+`STAGE` 可设为 `semantic`、`ir`、`codegen` 或 `optimization`，`STAGE=` 选择全部测试阶段。
 
 ## IR 验证
 
@@ -168,7 +170,16 @@ make test STAGE=ir FILTER=official:codegen  # 全部官方 IR 用例
 
 完整命令、标准输出和错误输出保存在 `target/tests/run-*/用例编号/`。可选的本地用例（如 `tests/ir/scalar.rx`）可以复用同一流程检查调用、整数运算、赋值、引用和移位，但这些用例继续由 Git 忽略，不作为 CI 的依赖，也不应强制添加到版本管理。
 
-## IR 运行环境
+## CodeGen 验证
+
+```sh
+make test STAGE=codegen FILTER=official:codegen
+make test STAGE=codegen FILTER=official:codegen CODEGEN_CHECK_ASSEMBLY=true
+```
+
+CodeGen 用例将生成的汇编保存到 `program.s`，编译器或汇编器诊断保存在 `compile.*`。运行器在 REIMU 中逐一执行输入输出用例，并将标准输出与预期结果比对。
+
+## 运行环境
 
 开始验证生成代码时，初始化并单独构建 REIMU（需要 Python 3、xmake 和支持 C++23 的编译器）：
 
@@ -178,14 +189,14 @@ xmake f -y -P vendor/REIMU -m release -o target/reimu
 xmake -y -P vendor/REIMU
 ```
 
-更新 REIMU 后需重新构建。IR 测试另需 Clang 22，默认 `CLANG=clang-22`。IR 命令应写出 `.ll`，运行器将其编译为 RV32IM 汇编；codegen 应直接输出 RV32IM 汇编。两条路径随后调用 `RUN`。
+更新 REIMU 后需重新构建。IR 验证和可选的 CodeGen 汇编检查使用 `CLANG`，默认为 `clang-22`。IR 测试由运行器调用 Clang 将 `program.ll` 编译为 `program.s`。CodeGen 测试由编译器直接生成 `program.s`。两条路径随后调用 `RUN`。
 
-编译器将与具体类型有关的操作降低为 LLVM IR。`src/runtime/runtime.c` 提供遵循 ILP32 的整数 I/O 和 `__rx_alloc` 实现。生成的 IR 声明这些函数，批量内存操作调用 REIMU 提供的 `memcpy` 和 `memmove`。运行器将程序汇编和 `BUILD` 写入 `{runtime}` 的运行时汇编一起交给 REIMU，再从全局 `main` 执行。输出和周期统计分别保存到 `{stdout}` 和 `{profile}`。
+`src/runtime/runtime.c` 提供遵循 ILP32 的整数 I/O 和 `__rx_alloc` 实现。两条路径的批量内存操作都使用 REIMU 提供的 `memcpy` 和 `memmove`。运行器将程序汇编和 `BUILD` 写入 `{runtime}` 的运行时汇编一起交给 REIMU，再从全局 `main` 执行。输出和周期统计分别保存到 `{stdout}` 和 `{profile}`。
 
 ## CI/CD
 
 GitHub Actions 工作流 `.github/workflows/test.yml` 会在每次 push、Pull Request 以及手动触发时签出官方测试子模块并构建 C++ 编译器。每次运行都会在 GitHub Actions Summary 中记录提交、运行链接和最终状态，并保留构建日志 90 天；成功构建的编译器产物保留 30 天，可作为 Code Review 的 CI/CD 记录。
 
-提交 Code Review 时应附上对应的 GitHub Actions Run 链接，并确保 `Build compiler` 检查通过。建议在 GitHub 分支保护规则中将该检查设为合并前必需。
+提交 Code Review 时应附上对应的 GitHub Actions Run 链接，并确保构建和测试任务通过。可在 GitHub 分支保护规则中将该任务设为合并前必需。
 
-CI 构建编译器后运行全部官方语义和 IR 用例。IR 步骤复用已构建的 C++ 编译器，用 Clang 22 编译独立运行时和 LLVM IR，并在 REIMU 中比对输出。Actions Summary 和上传的产物保留测试状态、日志及每个用例的输出。
+CI 构建编译器后运行官方语义测试，再配置 Clang 22 和 REIMU，运行全部官方 IR 和 CodeGen 用例。CodeGen 步骤启用 `CODEGEN_CHECK_ASSEMBLY=true`。Actions Summary 记录各阶段结果，`ci-record-*` 产物保留测试日志和各用例输出。

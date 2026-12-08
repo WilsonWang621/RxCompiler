@@ -2,7 +2,7 @@
 
 [English](README-EN.md) | [简体中文](README-ZH.md)
 
-A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/) compiler implemented with C++17, ANTLR 4.13.2 and CMake, with an AST frontend, semantic analysis and incremental LLVM IR generation.
+A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/) compiler implemented with C++17, ANTLR 4.13.2 and CMake, with an AST frontend, semantic analysis, LLVM IR generation and an RV32IM backend.
 
 ## Current status
 
@@ -12,20 +12,20 @@ A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/
 - The first `SemanticChecker` scan collects top-level declarations and associated items; the second resolves declaration types, checks function bodies and evaluates constants.
 - `--stage ast` builds and prints the AST; `--stage semantic` additionally checks semantics and exits with code 1 on diagnostics.
 - `--stage ir` generates LLVM IR for scalars, short-circuit operators, control flow, references and coercions, arrays, structs, functions and methods, including unit parameters. It also lowers `Box<T>`, `Vec<T>`, deep cloning and structural equality.
-- `--stage codegen` retains its CLI entrypoint but reports that code generation is not implemented and exits with code 2. Optimization is also not implemented.
-
-Semantic and IR tests run separately; passing semantic checks does not imply that the corresponding feature supports IR generation.
+- `--stage codegen` lowers the same IR module to RV32IM/ILP32 assembly. The backend handles scalar operations, control flow, register and stack arguments, large stack frames and long branches, and by-value array and struct arguments and returns.
+- The test runner executes optimization fixtures through CodeGen and records REIMU cycles. The compiler currently has no optimization pass.
 
 ## Project layout
 
 ```text
 src/
   main.cpp          CLI entrypoint
-  driver.cpp        Source, AST, semantic analysis and IR output pipeline
+  driver.cpp        Source, AST, semantic analysis, IR and assembly output
   ast/              AST nodes, NodeId, source spans and printing
   frontend/         ANTLR parse-tree to AST conversion
   semantic/         Symbols, scopes, declaration collection and results
   ir/               IR model, builder, type lowering and AST-to-IR generation
+  codegen/          Instruction selection, RV32 calling convention, register allocation and assembly
   runtime/          C runtime for integer I/O and heap allocation
 grammar/            ANTLR lexer and parser definitions
 generated/          Generated ANTLR C++ sources
@@ -54,14 +54,15 @@ make build BUILD_JOBS=4
 ./target/compiler --stage ast path/to/program.rx
 ./target/compiler --stage semantic path/to/program.rx
 ./target/compiler --stage ir path/to/program.rx -o target/program.ll
+./target/compiler --stage codegen path/to/program.rx -o target/program.s
 ./target/compiler --stage ast path/to/program.rx --dump-tree
 ```
 
 `scripts/build.sh` builds in Release mode using `target/build` and writes the executable to `target/compiler`. If the ANTLR C++ runtime 4.13.2 archive is missing from `.antlr/`, the script downloads it and verifies its SHA-256 checksum.
 
-Run `make build` after source updates before invoking `target/compiler` directly. Tests build the compiler by default. Use `BUILD=` to reuse it for semantic tests, or `BUILD='$(RUNTIME_BUILD)'` to reuse it while preparing the runtime for IR tests.
+Run `make build` after source updates before invoking `target/compiler` directly. Tests build the compiler by default. Use `BUILD=` to reuse it for semantic tests, or `BUILD='$(RUNTIME_BUILD)'` to reuse it while preparing the runtime for execution tests.
 
-`--dump-tree` prints the ANTLR parse tree before the AST. Syntax errors exit with code 1. Invalid arguments, unreadable input files, AST construction exceptions and unimplemented stages exit with code 2.
+`--dump-tree` prints the ANTLR parse tree before the AST. Syntax errors exit with code 1. Invalid arguments, unreadable input files and compiler exceptions exit with code 2.
 
 After editing the grammar in `grammar/`, install Java and place the ANTLR 4.13.2 tool at `.antlr/antlr-4.13.2-complete.jar`, then run:
 
@@ -108,10 +109,11 @@ The root `Makefile` provides the common entrypoint. `config.mk` defines the comp
 | `COMPILER` | Defaults to `./target/compiler`; override to select another executable. |
 | `BUILD_COMPILER` | Defaults to `./scripts/build.sh`; used by `make build` and test builds. |
 | `BUILD` | Builds the C++ compiler and prepares `{runtime}` for execution stages. |
-| `RUNTIME_BUILD` | Cross-compiles `src/runtime/runtime.c` to RV32IM/ILP32 assembly with `CLANG`. |
+| `RUNTIME_BUILD` | Cross-compiles `src/runtime/runtime.c` with `CLANG` or copies `src/runtime/runtime.s` if Clang is unavailable. |
 | `SEMANTIC` | Parses, resolves names and checks types without generating IR. |
 | `IR` | `$(COMPILER) --stage ir {source} -o {output}` emits LLVM IR. |
-| `CODEGEN` | Invokes the custom compiler's codegen entrypoint, which currently reports that it is not implemented. |
+| `CODEGEN` | `$(COMPILER) --stage codegen {source} -o {output}` emits RV32IM/ILP32 assembly. |
+| `CODEGEN_CHECK_ASSEMBLY` | Defaults to `false`. Set it to `true` to assemble CodeGen output with `CLANG` as a validation step. |
 | `RUN` | Executes RV32IM assembly in REIMU and saves output and cycle statistics. |
 
 `make test` defaults to `STAGE=semantic`. `scripts/test.py` discovers manifests under `tests/` and invokes the project's C++ compiler:
@@ -144,7 +146,7 @@ c++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/ast \
 ./target/tests/unit/scope_test
 ```
 
-Set `STAGE` to `semantic`, `ir`, `codegen` or `optimization`. An empty `STAGE=` selects all stages. The custom RV32IM code generator is still pending, so use `STAGE=ir` to validate generated code through Clang and REIMU.
+Set `STAGE` to `semantic`, `ir`, `codegen` or `optimization`. An empty `STAGE=` selects all test stages.
 
 ## IR validation
 
@@ -168,7 +170,16 @@ Each IR case runs these checks in order. A failure stops that case while other c
 
 Commands, stdout and stderr are retained in `target/tests/run-*/case-number/`. Optional local fixtures such as `tests/ir/scalar.rx` can check calls, integer arithmetic, assignments, references and shifts through the same pipeline. These local fixtures remain ignored and are not required by CI; do not force-add them.
 
-## IR runtime setup
+## CodeGen validation
+
+```sh
+make test STAGE=codegen FILTER=official:codegen
+make test STAGE=codegen FILTER=official:codegen CODEGEN_CHECK_ASSEMBLY=true
+```
+
+CodeGen cases save assembly in `program.s` and compiler or assembler diagnostics in `compile.*`. For each input/output pair, the runner executes the generated program in REIMU and compares stdout with the expected output.
+
+## Runtime setup
 
 Before validating generated programs, initialize and build REIMU separately. It requires Python 3, xmake and a C++23 compiler:
 
@@ -178,14 +189,14 @@ xmake f -y -P vendor/REIMU -m release -o target/reimu
 xmake -y -P vendor/REIMU
 ```
 
-Rebuild after updating REIMU. IR tests additionally require Clang 22, with `CLANG=clang-22` by default. The IR command must write `.ll`, which the runner lowers to RV32IM assembly. Codegen must write RV32IM assembly directly. Both paths then invoke `RUN`.
+Rebuild after updating REIMU. IR validation and the optional CodeGen assembly check use `CLANG`, which defaults to `clang-22`. For IR tests, the runner uses Clang to lower `program.ll` to `program.s`. For CodeGen tests, the compiler writes `program.s` directly. Both paths then invoke `RUN`.
 
-The compiler lowers type-specific operations into LLVM IR. `src/runtime/runtime.c` provides the ILP32 implementations of integer I/O and `__rx_alloc`. LLVM IR declares these functions and calls REIMU's `memcpy` and `memmove` for bulk memory operations. The runner links the program assembly with the runtime assembly written to `{runtime}` during `BUILD`. REIMU starts at the global `main` symbol and saves output and cycle statistics through `{stdout}` and `{profile}`.
+`src/runtime/runtime.c` provides the ILP32 implementations of integer I/O and `__rx_alloc`. Both paths use REIMU's `memcpy` and `memmove` for bulk memory operations. The runner passes the program assembly and the runtime assembly written to `{runtime}` during `BUILD` to REIMU. REIMU starts at the global `main` symbol and saves output and cycle statistics through `{stdout}` and `{profile}`.
 
 ## CI/CD
 
 The GitHub Actions workflow at `.github/workflows/test.yml` checks out the official testcase submodule and builds the C++ compiler on every push, pull request, and manual invocation. Every run records its commit, run link, and final status in the GitHub Actions summary, retains build logs for 90 days, and retains the successfully built compiler for 30 days as a CI/CD record for code review.
 
-Include the corresponding GitHub Actions run link with each code review and ensure that `Build compiler` passes. Configure that check as required in the GitHub branch protection rules.
+Include the corresponding GitHub Actions run link with each code review and ensure that the build-and-test job passes. GitHub branch protection can require that job before merging.
 
-After building the compiler, CI runs the full official semantic suite, sets up Clang 22 and REIMU, then runs the full official IR suite. The IR step reuses the C++ compiler and builds the separate runtime. The Actions summary and artifacts contain the IR outcome, test logs and per-case output.
+After building the compiler, CI runs the official semantic suite, sets up Clang 22 and REIMU, then runs the full official IR and CodeGen suites. The CodeGen step enables `CODEGEN_CHECK_ASSEMBLY=true`. The Actions summary records each stage's result, and the `ci-record-*` artifact includes test logs and per-case output.
