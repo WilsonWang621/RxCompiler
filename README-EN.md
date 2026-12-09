@@ -13,9 +13,9 @@ A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/
 - `--stage ast` builds and prints the AST; `--stage semantic` additionally checks semantics and exits with code 1 on diagnostics.
 - `--stage ir` generates LLVM IR for scalars, short-circuit operators, control flow, references and coercions, arrays, structs, functions and methods, including unit parameters. It also lowers `Box<T>`, `Vec<T>`, deep cloning and structural equality.
 - `--stage codegen` lowers the same IR module to RV32IM/ILP32 assembly. The backend handles scalar operations, control flow, register and stack arguments, large stack frames and long branches, and by-value array and struct arguments and returns.
-- The test runner executes optimization fixtures through CodeGen and records REIMU cycles. The compiler currently has no optimization pass.
+- The RV32IM backend uses linear-scan register allocation, reuses registers as live intervals expire, and spills values that are live across calls.
 
-The first RV32IM backend scores `0.019528` in the local OJ simulation with all 13 official optimization cases passing. [Performance baseline and comparison workflow](benchmarks/README.md)
+RV32 v2 passes all 13 official optimization cases and 39 input/output pairs. The local OJ simulation score rose from `0.019528` to `0.052871`, and total REIMU cycles fell by 63.19%. [Benchmark data and reproduction steps](benchmarks/README.md)
 
 ## Project layout
 
@@ -194,6 +194,17 @@ xmake -y -P vendor/REIMU
 Rebuild after updating REIMU. IR validation and the optional CodeGen assembly check use `CLANG`, which defaults to `clang-22`. For IR tests, the runner uses Clang to lower `program.ll` to `program.s`. For CodeGen tests, the compiler writes `program.s` directly. Both paths then invoke `RUN`.
 
 `src/runtime/runtime.c` provides the ILP32 implementations of integer I/O and `__rx_alloc`. Both paths use REIMU's `memcpy` and `memmove` for bulk memory operations. The runner passes the program assembly and the runtime assembly written to `{runtime}` during `BUILD` to REIMU. REIMU starts at the global `main` symbol and saves output and cycle statistics through `{stdout}` and `{profile}`.
+
+## Optimization benchmarks
+
+After building REIMU, run these commands from the repository root.
+
+```sh
+make build
+python3 benchmarks/compare.py
+```
+
+The scorer runs the official optimization suite with `target/compiler`, writes a cycle report under `target/tests/run-*/`, and compares it with the fixed Rust reference.
 
 ## CI/CD
 

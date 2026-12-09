@@ -13,9 +13,9 @@
 - `--stage ast` 构建并打印 AST；`--stage semantic` 进一步执行语义检查，诊断错误时返回 1。
 - `--stage ir` 支持标量、短路运算、控制流、引用及转换、数组、结构体、普通函数和方法调用（含 unit 参数），也支持 `Box<T>`、`Vec<T>`、深拷贝和结构化相等比较。
 - `--stage codegen` 将同一份 IR 模块降低为 RV32IM/ILP32 汇编，支持标量运算、控制流、寄存器和栈传参、大栈帧、长距离跳转，以及数组和结构体的按值传参与返回。
-- 测试运行器通过 CodeGen 执行优化用例并记录 REIMU 周期数。编译器的优化 pass 尚待实现。
+- RV32IM 后端使用线性扫描分配寄存器，回收已结束区间占用的寄存器，并为跨调用活跃的值分配栈槽。
 
-首版 RV32IM 后端通过全部 13 个官方优化用例，本地模拟 OJ 得分为 `0.019528`。 [性能基线与后续对照](benchmarks/README.md)
+RV32 v2 通过全部 13 个官方优化用例和 39 组输入。本地模拟 OJ 得分从 `0.019528` 提升到 `0.052871`，REIMU 总周期下降 63.19%。 [性能数据与复测方法](benchmarks/README.md)
 
 ## 项目结构
 
@@ -194,6 +194,17 @@ xmake -y -P vendor/REIMU
 更新 REIMU 后需重新构建。IR 验证和可选的 CodeGen 汇编检查使用 `CLANG`，默认为 `clang-22`。IR 测试由运行器调用 Clang 将 `program.ll` 编译为 `program.s`。CodeGen 测试由编译器直接生成 `program.s`。两条路径随后调用 `RUN`。
 
 `src/runtime/runtime.c` 提供遵循 ILP32 的整数 I/O 和 `__rx_alloc` 实现。两条路径的批量内存操作都使用 REIMU 提供的 `memcpy` 和 `memmove`。运行器将程序汇编和 `BUILD` 写入 `{runtime}` 的运行时汇编一起交给 REIMU，再从全局 `main` 执行。输出和周期统计分别保存到 `{stdout}` 和 `{profile}`。
+
+## 优化性能测试
+
+构建 REIMU 后，在仓库根目录执行以下命令。
+
+```sh
+make build
+python3 benchmarks/compare.py
+```
+
+脚本用 `target/compiler` 运行官方优化套件，在 `target/tests/run-*/` 生成本次周期报告，并按固定的 Rust 基准计分。
 
 ## CI/CD
 
