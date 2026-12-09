@@ -1,5 +1,8 @@
 #pragma once
 
+#include "live_interval.hpp"
+#include "machine_cfg.hpp"
+#include "machine_liveness.hpp"
 #include "machine_ir.hpp"
 
 #include <cstddef>
@@ -15,16 +18,32 @@ public:
         constexpr std::uint8_t defRegister = 5; // t0
         constexpr std::uint8_t firstUseRegister = 6; // t1
         constexpr std::uint8_t lastUseRegister = 7; // t2
-        static_assert(codegenScratchRegister != defRegister &&
-                      (codegenScratchRegister < firstUseRegister || codegenScratchRegister > lastUseRegister));
+        static_assert(codegenScratchRegister != defRegister && (codegenScratchRegister < firstUseRegister || codegenScratchRegister > lastUseRegister));
 
+        // 在改写虚拟寄存器前，用 CFG 求活跃集合并构建全函数区间。
+        const auto cfg = buildMachineCFG(function);
+        const auto liveness = analyzeMachineLiveness(function, cfg);
+        const auto intervals = buildLiveIntervals(function, cfg, liveness);
+
+        // 当前把有活跃区间的 vreg 都分配到独立栈槽。
         const auto firstSlot = function.stackObjects.size();
-        std::vector<std::vector<MachineInstruction>> rewrittenBlocks;
-        rewrittenBlocks.reserve(function.blocks.size());
+        std::vector<FrameIndex> spillSlots(intervals.size());
+        std::size_t spillCount = 0;
+        for(std::size_t id = 0; id < intervals.size(); ++id){
+            if(intervals[id]){
+                spillSlots[id] = FrameIndex{static_cast<std::uint32_t>(firstSlot + spillCount)};
+                ++spillCount;
+            }
+        }
 
-        for(const auto &block : function.blocks){
+        // 外层下标与 CFG 对应，内层暂存各块改写后的完整指令序列。
+        std::vector<std::vector<MachineInstruction>> rewrittenBlocks;
+        rewrittenBlocks.reserve(cfg.size());
+
+        for(const auto &node : cfg){
+            // 遍历原指令时，把改写后的指令及所需的 lw、sw 追加到当前块的新列表。
             auto &rewritten = rewrittenBlocks.emplace_back();
-            for(auto instruction : block->instructions){
+            for(auto instruction : node.block->instructions){
                 std::uint8_t nextUseRegister = firstUseRegister;
                 std::optional<FrameIndex> defSlot;
 
@@ -32,10 +51,7 @@ public:
                     const auto *reg = std::get_if<VirtualReg>(&operand);
                     if(!reg) continue;
 
-                    if(reg->id >= function.nextVirtualReg){
-                        throw std::logic_error("invalid virtual register id");
-                    }
-                    const FrameIndex slot{static_cast<std::uint32_t>(firstSlot + reg->id)};
+                    const auto slot = spillSlots[reg->id];
                     if(reg->role == Role::Use){
                         if(nextUseRegister > lastUseRegister){
                             throw std::logic_error("too many virtual register uses");
@@ -58,9 +74,10 @@ public:
             }
         }
 
-        function.stackObjects.resize(firstSlot + function.nextVirtualReg, MachineStackObj{4, 4});
-        for(std::size_t index = 0; index < function.blocks.size(); ++index){
-            function.blocks[index]->instructions = std::move(rewrittenBlocks[index]);
+        function.stackObjects.resize(firstSlot + spillCount, MachineStackObj{4, 4});
+        // 所有块改写完且 spill 栈槽就绪后，将新指令列表移回对应的基本块。
+        for(std::size_t index = 0; index < cfg.size(); ++index){
+            cfg[index].block->instructions = std::move(rewrittenBlocks[index]);
         }
     }
 };
