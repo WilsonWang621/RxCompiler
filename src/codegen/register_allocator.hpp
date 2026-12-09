@@ -5,12 +5,58 @@
 #include "machine_liveness.hpp"
 #include "machine_ir.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
-class RegisterAllocator{ // 分配物理寄存器或栈位置  ——spill all strategy
+class RegisterAllocator{
+private:
+    static std::vector<std::optional<std::uint8_t>> assignRegisters(
+        const std::vector<std::optional<LiveInterval>> &intervals){
+        constexpr std::array<std::uint8_t, 3> registerPool{29, 30, 31}; // t4–t6
+        static_assert(codegenScratchRegister < registerPool.front() || codegenScratchRegister > registerPool.back());
+
+        std::vector<std::size_t> order;
+        order.reserve(intervals.size());
+        for(std::size_t id = 0; id < intervals.size(); ++id){
+            if(intervals[id] && !intervals[id]->crossesCall) order.push_back(id);
+        }
+        std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs){
+            return std::pair{intervals[lhs]->start, lhs} < std::pair{intervals[rhs]->start, rhs};
+        });
+
+        std::vector<std::optional<std::uint8_t>> assignments(intervals.size());
+        // active 和 registerPool 使用相同的下标。空项代表一个已回收的寄存器。
+        std::array<std::optional<std::size_t>, registerPool.size()> active{};
+        for(const auto id : order){
+            const auto &current = *intervals[id];
+            for(auto &activeId : active){
+                // 区间包含 end。只有旧区间的 end 严格小于当前 start 时才能复用。
+                if(activeId && intervals[*activeId]->end < current.start) activeId.reset();
+            }
+
+            auto slot = std::find(active.begin(), active.end(), std::nullopt);
+            if(slot == active.end()){
+                slot = std::max_element(active.begin(), active.end(), [&](const auto &lhs, const auto &rhs){
+                    return intervals[*lhs]->end < intervals[*rhs]->end;
+                });
+                const auto spillId = **slot;
+                // 同结束点时保留已有区间。否则让最晚结束的区间整段落栈。
+                if(current.end >= intervals[spillId]->end) continue;
+                assignments[spillId].reset();
+            }
+
+            assignments[id] = registerPool[slot - active.begin()];
+            *slot = id;
+        }
+        return assignments;
+    }
+
 public:
     void allocate(MachineFunction &function) const{
         using Op = MachineOpcode;
@@ -24,13 +70,14 @@ public:
         const auto cfg = buildMachineCFG(function);
         const auto liveness = analyzeMachineLiveness(function, cfg);
         const auto intervals = buildLiveIntervals(function, cfg, liveness);
+        const auto assignments = assignRegisters(intervals);
 
-        // 当前把有活跃区间的 vreg 都分配到独立栈槽。
+        // 扫描完成后，为确定落栈的区间追加独立栈槽。
         const auto firstSlot = function.stackObjects.size();
         std::vector<FrameIndex> spillSlots(intervals.size());
         std::size_t spillCount = 0;
         for(std::size_t id = 0; id < intervals.size(); ++id){
-            if(intervals[id]){
+            if(intervals[id] && !assignments[id]){
                 spillSlots[id] = FrameIndex{static_cast<std::uint32_t>(firstSlot + spillCount)};
                 ++spillCount;
             }
@@ -51,6 +98,10 @@ public:
                     const auto *reg = std::get_if<VirtualReg>(&operand);
                     if(!reg) continue;
 
+                    if(const auto assigned = assignments[reg->id]){
+                        operand = PhysicalReg{*assigned, reg->role};
+                        continue;
+                    }
                     const auto slot = spillSlots[reg->id];
                     if(reg->role == Role::Use){
                         if(nextUseRegister > lastUseRegister){
