@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-enum class IROpcode{Alloca, Store, Call, Ret, Load, Add, Sub, Mul, UDiv, SDiv, URem, SRem, And, Or, Xor, Shl, LShr, AShr, ICmp, GetElementPtr, ZExt, Br};
+enum class IROpcode{Alloca, Store, Call, Ret, Load, Add, Sub, Mul, UDiv, SDiv, URem, SRem, And, Or, Xor, Shl, LShr, AShr, ICmp, GetElementPtr, ZExt, Br, Phi};
  //Shl:shift left,LShr:logical shift left Arithmetic~,ICmp:Integer Compare,SRem:Signed Remainder ZExt:zero extension
 enum class IRComparePredicate{Eq, Ne, Sgt, Sge, Slt, Sle, Ugt, Uge, Ult, Ule};
 
@@ -42,6 +42,7 @@ struct IRInstruction{
     std::size_t fieldIndex = 0; // 按 structure->fields 索引。
     std::vector<IRBasicBlock *> destination = {}; //br 跳转目标，由 IRFunction 拥有。
     IRType arrayType = IRType::Void; // 数组 GEP 的源类型；operands 为地址和下标。
+    std::vector<IRBasicBlock *> phiPredecessors = {}; // 与 operands 一一对应，标记每个输入的前驱边。
 };
 
 struct IRBasicBlock{

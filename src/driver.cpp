@@ -14,6 +14,7 @@
 #include "ast_builder.hpp"
 #include "codegen/code_generator.hpp"
 #include "ir_generator.hpp"
+#include "optimization/passManager.hpp"
 #include "semantic_checker.hpp"
 
 namespace rx::driver {
@@ -152,6 +153,7 @@ int compile_ast(const Options &options, rx::Parser::CrateContext *tree) {
 
   IRGenerator generator;
   auto module = generator.generate(*astRoot, model);
+  PassManager{}.run(module);
   if (options.stage == "ir") {
     write_ir(module, options.output);
   } else {

@@ -4,6 +4,7 @@
 #include "../ir/data_layout.hpp"
 #include "../ir/module.hpp"
 #include "machine_ir.hpp"
+#include "phi_lowering.hpp"
 
 #include <limits>
 #include <optional>
@@ -33,9 +34,9 @@ private:
         machine.isInternal = ir.isInternal;
 
         //IRBasicBlock* → MachineBasicBlock* 每个 IR 块对应一个新建的 MIR 块
-        std::unordered_map<const IRBasicBlock *, MachineBasicBlock *> blockMap;
+        PhiLowering::BlockMap blockMap;
         //IR 值名 → vreg 编号。先登记形参，再登记每条有 result 的指令
-        std::unordered_map<std::string, std::uint32_t> valueMap;
+        PhiLowering::ValueMap valueMap;
 
         // 聚合返回区地址占第一个参数位置。聚合形参各占一个地址字。
         std::optional<std::uint32_t> returnAddress;
@@ -112,6 +113,8 @@ private:
                 };
 
                 switch(instruction.opcode){
+                    case IROpcode::Phi:
+                        break; // 全部块选择完后，将 phi 降低为前驱边上的并行拷贝。
                     case IROpcode::Alloca:{
                         if(instruction.allocatedType == IRType::Void){
                             throw selectionError("unsupported alloca type");
@@ -351,6 +354,7 @@ private:
                 }
             }
         }
+        PhiLowering{}.lower(ir, machine, blockMap, valueMap);
     }
 
 public:

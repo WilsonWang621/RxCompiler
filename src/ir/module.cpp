@@ -175,6 +175,17 @@ void IRModule::dump(std::ostream &out, int indent) const{
                         printTypedValue(instruction.operands.at(1));
                         out << ", align " << storageLayout(instruction.operands.at(0).type).alignment;
                         break;
+                    case IROpcode::Phi:
+                        out << "phi " << typeName(instruction.result.value().type) << ' ';
+                        for(std::size_t index = 0; index < instruction.operands.size(); ++index){
+                            if(index) out << ", ";
+                            out << "[ ";
+                            printValue(instruction.operands[index]);
+                            out << ", ";
+                            printName(out, instruction.phiPredecessors.at(index)->name, '%');
+                            out << " ]";
+                        }
+                        break;
                     case IROpcode::Add: case IROpcode::Sub:
                     case IROpcode::Mul:
                     case IROpcode::SDiv: case IROpcode::UDiv:
