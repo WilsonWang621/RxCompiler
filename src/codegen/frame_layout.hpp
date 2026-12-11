@@ -1,8 +1,9 @@
 #pragma once
 
+#include "calling_convention.hpp"
 #include "machine_ir.hpp"
 
-#include <algorithm>
+#include <bitset>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -22,13 +23,24 @@ public:
         constexpr auto scratch = codegenScratchRegister;
 
         // 1. 准备需要放进栈帧的对象
-        const auto hasCall = std::any_of(function.blocks.begin(), function.blocks.end(), [](const auto &block){
-            return std::any_of(block->instructions.begin(), block->instructions.end(), [](const auto &instruction){
-                return instruction.opcode == Op::Call;
-            });
-        });
-        if(hasCall) function.stackObjects.push_back({wordSize, wordSize}); //用于保存 ra
-        //第一个 4 是大小，第二个 4 是对齐要求。追加在末尾也让已有的栈槽编号保持有效
+        std::bitset<32> definedRegisters;
+        bool hasCall = false;
+        for(const auto &block : function.blocks){
+            for(const auto &instruction : block->instructions){
+                hasCall |= instruction.opcode == Op::Call;
+                for(const auto &operand : instruction.operands){
+                    const auto *reg = std::get_if<PhysicalReg>(&operand);
+                    if(reg && reg->role == Role::Def) definedRegisters.set(reg->id);
+                }
+            }
+        }
+        std::vector<std::uint8_t> savedRegisters;
+        for(const auto reg : calleeSavedRegisters){
+            if(definedRegisters.test(reg)) savedRegisters.push_back(reg);
+        }
+        if(hasCall) savedRegisters.push_back(ra);
+        const auto firstSavedSlot = function.stackObjects.size();
+        function.stackObjects.resize(firstSavedSlot + savedRegisters.size(), {wordSize, wordSize});
 
         const auto alignUp = [](std::uint64_t size, std::uint32_t alignment){
             return (size + alignment - 1) / alignment * alignment;
@@ -75,7 +87,12 @@ public:
             }
             instructions.push_back({opcode, {value, PhysicalReg{base, Role::Use}, offset}});
         };
-        const auto raOffset = hasCall ? offsets.back() : 0;
+        const auto preserveRegisters = [&](std::vector<MachineInstruction> &instructions, Op opcode, Role role){
+            for(std::size_t index = 0; index < savedRegisters.size(); ++index){
+                accessStack(instructions, opcode, PhysicalReg{savedRegisters[index], role},
+                            Immediate{offsets[firstSavedSlot + index]});
+            }
+        };
         const auto stackOffset = [&](const MachineInstruction &instruction) -> std::optional<std::uint32_t>{
             const auto opcode = instruction.opcode;
             if(opcode != Op::Lw && opcode != Op::Sw && opcode != Op::Lbu && opcode != Op::Sb
@@ -127,8 +144,8 @@ public:
                     continue;
                 }
                 if(frameSize && instruction.opcode == Op::Ret){
-                    // 趁 sp 仍指向本帧时恢复 ra，再释放栈帧。
-                    if(hasCall) accessStack(rewritten, Op::Lw, PhysicalReg{ra, Role::Def}, Immediate{raOffset});
+                    // 趁 sp 仍指向本帧时恢复寄存器，再释放栈帧。
+                    preserveRegisters(rewritten, Op::Lw, Role::Def);
                     addToSp(rewritten, PhysicalReg{sp, Role::Def}, Immediate{frameSize});
                 }
                 rewritten.push_back(std::move(instruction));
@@ -141,7 +158,7 @@ public:
             auto prologue = std::make_unique<MachineBasicBlock>();
             prologue->name = "prologue";
             addToSp(prologue->instructions, PhysicalReg{sp, Role::Def}, Immediate{0u - frameSize});
-            if(hasCall) accessStack(prologue->instructions, Op::Sw, PhysicalReg{ra, Role::Use}, Immediate{raOffset});
+            preserveRegisters(prologue->instructions, Op::Sw, Role::Use);
             prologue->instructions.push_back({Op::Jump, {BlockRef{function.blocks.front().get()}}});
             function.blocks.insert(function.blocks.begin(), std::move(prologue));
         }

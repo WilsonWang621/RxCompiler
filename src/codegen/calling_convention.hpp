@@ -3,7 +3,10 @@
 #include "machine_ir.hpp"
 
 #include <algorithm>
+#include <array>
 #include <utility>
+
+inline constexpr std::array<std::uint8_t, 12> calleeSavedRegisters{8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27};
 
 class CallingConvention{ // 安排参数和返回值位置，记录调用破坏和保存的寄存器。
 private:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "calling_convention.hpp"
 #include "live_interval.hpp"
 #include "machine_cfg.hpp"
 #include "machine_liveness.hpp"
@@ -18,40 +19,44 @@ class RegisterAllocator{
 private:
     static std::vector<std::optional<std::uint8_t>> assignRegisters(
         const std::vector<std::optional<LiveInterval>> &intervals){
-        constexpr std::array<std::uint8_t, 3> registerPool{29, 30, 31}; // t4–t6
-        static_assert(codegenScratchRegister < registerPool.front() || codegenScratchRegister > registerPool.back());
+        constexpr std::array<std::uint8_t, 3> callerSaved{29, 30, 31}; // t4–t6
+        static_assert(codegenScratchRegister < callerSaved.front() || codegenScratchRegister > callerSaved.back());
+        std::array<std::optional<std::size_t>, callerSaved.size()> callerActive{};
+        std::array<std::optional<std::size_t>, calleeSavedRegisters.size()> calleeActive{};
 
         std::vector<std::size_t> order;
         order.reserve(intervals.size());
         for(std::size_t id = 0; id < intervals.size(); ++id){
-            if(intervals[id] && !intervals[id]->crossesCall) order.push_back(id);
+            if(intervals[id]) order.push_back(id);
         }
         std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs){
             return std::pair{intervals[lhs]->start, lhs} < std::pair{intervals[rhs]->start, rhs};
         });
 
         std::vector<std::optional<std::uint8_t>> assignments(intervals.size());
-        // active 和 registerPool 使用相同的下标。空项代表一个已回收的寄存器。
-        std::array<std::optional<std::size_t>, registerPool.size()> active{};
         for(const auto id : order){
             const auto &current = *intervals[id];
-            for(auto &activeId : active){
-                // 区间包含 end。只有旧区间的 end 严格小于当前 start 时才能复用。
-                if(activeId && intervals[*activeId]->end < current.start) activeId.reset();
-            }
-
-            auto slot = std::find(active.begin(), active.end(), std::nullopt);
-            if(slot == active.end()){
-                slot = std::max_element(active.begin(), active.end(), [&](const auto &lhs, const auto &rhs){
-                    return intervals[*lhs]->end < intervals[*rhs]->end;
-                });
-                const auto spillId = **slot;
-                // 同结束点时保留已有区间。否则让最晚结束的区间整段落栈。
-                if(current.end >= intervals[spillId]->end) continue;
-                assignments[spillId].reset();
-            }
-
-            assignments[id] = registerPool[slot - active.begin()];
+            std::optional<std::size_t> *slot = nullptr;
+            std::uint8_t reg = 0;
+            const auto consider = [&](const auto &pool, auto &active){
+                for(std::size_t index = 0; index < pool.size(); ++index){
+                    if(current.callClobbers.test(pool[index])) continue;
+                    auto &occupant = active[index];
+                    // 区间包含 end。旧区间结束于当前 start 之前才可回收。
+                    if(occupant && intervals[*occupant]->end < current.start) occupant.reset();
+                    if(!occupant || (intervals[*occupant]->end > current.end &&
+                        (!slot || intervals[*occupant]->end > intervals[**slot]->end))){
+                        slot = &occupant;
+                        reg = pool[index];
+                    }
+                    if(!occupant) break;
+                }
+            };
+            consider(callerSaved, callerActive);
+            if(current.crossesCall && (!slot || *slot)) consider(calleeSavedRegisters, calleeActive);
+            if(!slot) continue;
+            if(*slot) assignments[**slot].reset();
+            assignments[id] = reg;
             *slot = id;
         }
         return assignments;

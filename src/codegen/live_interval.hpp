@@ -3,6 +3,7 @@
 #include "machine_liveness.hpp"
 
 #include <algorithm>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -12,6 +13,7 @@ struct LiveInterval{
     std::size_t start;
     std::size_t end; // 包含此位置。
     bool crossesCall = false;
+    std::bitset<32> callClobbers = {};
 };
 
 // 按 vreg ID 索引。未出现在 MIR 中的 vreg 没有区间。
@@ -51,7 +53,16 @@ inline std::vector<std::optional<LiveInterval>> buildLiveIntervals(const Machine
 
             // 此刻 live 中的值需要跨过调用，实参读取和返回值写入位于 Call 两侧。
             if(instruction->opcode == MachineOpcode::Call){
-                for(const auto id : live) includePosition(id, defPosition).crossesCall = true;
+                std::bitset<32> clobbers;
+                for(const auto &operand : instruction->operands){
+                    const auto *reg = std::get_if<PhysicalReg>(&operand);
+                    if(reg && reg->role == Role::Def) clobbers.set(reg->id);
+                }
+                for(const auto id : live){
+                    auto &interval = includePosition(id, defPosition);
+                    interval.crossesCall = true;
+                    interval.callClobbers |= clobbers;
+                }
             }
 
             for(const auto &operand : instruction->operands){
