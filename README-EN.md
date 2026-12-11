@@ -13,9 +13,10 @@ A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/
 - `--stage ast` builds and prints the AST; `--stage semantic` additionally checks semantics and exits with code 1 on diagnostics.
 - `--stage ir` generates LLVM IR for scalars, short-circuit operators, control flow, references and coercions, arrays, structs, functions and methods, including unit parameters. It also lowers `Box<T>`, `Vec<T>`, deep cloning and structural equality.
 - `--stage codegen` lowers the same IR module to RV32IM/ILP32 assembly. The backend handles scalar operations, control flow, register and stack arguments, large stack frames and long branches, and by-value array and struct arguments and returns.
-- The RV32IM backend uses linear-scan register allocation, reuses registers as live intervals expire, and spills values that are live across calls.
+- Both IR and CodeGen run scalar `mem2reg`. It promotes non-escaping, definitely initialized scalar stack slots to SSA. CodeGen lowers φ nodes to parallel copies on predecessor edges before register allocation.
+- The RV32IM backend uses linear-scan register allocation. Values live across a call can use callee-saved registers or spill slots. The stack frame saves the callee-saved registers the function writes and restores them on every return path.
 
-RV32 v2 passes all 13 official optimization cases and 39 input/output pairs. The local OJ simulation score rose from `0.019528` to `0.052871`, and total REIMU cycles fell by 63.19%. [Benchmark data and reproduction steps](benchmarks/README.md)
+RV32 v4 passes all 13 official optimization cases and 39 input/output pairs. With cross-call register allocation and scalar `mem2reg`, the local OJ simulation score rose from `0.052871` to `0.123764` and total REIMU cycles fell by 53.01% from RV32 v2. [Benchmark data and reproduction steps](benchmarks/README.md)
 
 ## Project layout
 
@@ -27,6 +28,7 @@ src/
   frontend/         ANTLR parse-tree to AST conversion
   semantic/         Symbols, scopes, declaration collection and results
   ir/               IR model, builder, type lowering and AST-to-IR generation
+  optimization/     IR pass pipeline, control-flow analysis and scalar promotion
   codegen/          Instruction selection, RV32 calling convention, register allocation and assembly
   runtime/          C runtime for integer I/O and heap allocation
 grammar/            ANTLR lexer and parser definitions

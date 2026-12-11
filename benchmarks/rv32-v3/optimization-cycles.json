@@ -1,0 +1,240 @@
+{
+  "metric": "REIMU Total cycles",
+  "total_cycles": 157815791157,
+  "runs": [
+    {
+      "testcase": "official:optimization:floyd-warshall/acc-floyd-warshall.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/floyd-warshall/acc-floyd-warshall.small.in",
+      "cycles": 1316144
+    },
+    {
+      "testcase": "official:optimization:floyd-warshall/acc-floyd-warshall.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/floyd-warshall/acc-floyd-warshall.large.in",
+      "cycles": 4090189705
+    },
+    {
+      "testcase": "official:optimization:floyd-warshall/acc-floyd-warshall.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/floyd-warshall/acc-floyd-warshall.large-variant.in",
+      "cycles": 8636357621
+    },
+    {
+      "testcase": "official:optimization:graph-bfs/acc-graph-bfs.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/graph-bfs/acc-graph-bfs.small.in",
+      "cycles": 1783019
+    },
+    {
+      "testcase": "official:optimization:graph-bfs/acc-graph-bfs.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/graph-bfs/acc-graph-bfs.large.in",
+      "cycles": 4185338714
+    },
+    {
+      "testcase": "official:optimization:graph-bfs/acc-graph-bfs.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/graph-bfs/acc-graph-bfs.large-variant.in",
+      "cycles": 8368731452
+    },
+    {
+      "testcase": "official:optimization:integer-mixing/acc-integer-mixing.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/integer-mixing/acc-integer-mixing.small.in",
+      "cycles": 113215
+    },
+    {
+      "testcase": "official:optimization:integer-mixing/acc-integer-mixing.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/integer-mixing/acc-integer-mixing.large.in",
+      "cycles": 5348054935
+    },
+    {
+      "testcase": "official:optimization:integer-mixing/acc-integer-mixing.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/integer-mixing/acc-integer-mixing.large-variant.in",
+      "cycles": 6417706473
+    },
+    {
+      "testcase": "official:optimization:jacobi-stencil/acc-jacobi-stencil.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/jacobi-stencil/acc-jacobi-stencil.small.in",
+      "cycles": 1351874
+    },
+    {
+      "testcase": "official:optimization:jacobi-stencil/acc-jacobi-stencil.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/jacobi-stencil/acc-jacobi-stencil.large.in",
+      "cycles": 9670841138
+    },
+    {
+      "testcase": "official:optimization:jacobi-stencil/acc-jacobi-stencil.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/jacobi-stencil/acc-jacobi-stencil.large-variant.in",
+      "cycles": 20791496930
+    },
+    {
+      "testcase": "official:optimization:knapsack/acc-knapsack.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/knapsack/acc-knapsack.small.in",
+      "cycles": 2623691
+    },
+    {
+      "testcase": "official:optimization:knapsack/acc-knapsack.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/knapsack/acc-knapsack.large.in",
+      "cycles": 3518674701
+    },
+    {
+      "testcase": "official:optimization:knapsack/acc-knapsack.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/knapsack/acc-knapsack.large-variant.in",
+      "cycles": 5373978118
+    },
+    {
+      "testcase": "official:optimization:large-control-flow/acc-large-control-flow.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/large-control-flow/acc-large-control-flow.small.in",
+      "cycles": 3019139
+    },
+    {
+      "testcase": "official:optimization:large-control-flow/acc-large-control-flow.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/large-control-flow/acc-large-control-flow.large.in",
+      "cycles": 1550381832
+    },
+    {
+      "testcase": "official:optimization:large-control-flow/acc-large-control-flow.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/large-control-flow/acc-large-control-flow.large-variant.in",
+      "cycles": 1938010195
+    },
+    {
+      "testcase": "official:optimization:live-state-calls/acc-recursive-calls-preserve-32-runtime-values.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/live-state-calls/acc-recursive-calls-preserve-32-runtime-values.small.in",
+      "cycles": 468701
+    },
+    {
+      "testcase": "official:optimization:live-state-calls/acc-recursive-calls-preserve-32-runtime-values.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/live-state-calls/acc-recursive-calls-preserve-32-runtime-values.large.in",
+      "cycles": 1021278591
+    },
+    {
+      "testcase": "official:optimization:live-state-calls/acc-recursive-calls-preserve-32-runtime-values.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/live-state-calls/acc-recursive-calls-preserve-32-runtime-values.large-variant.in",
+      "cycles": 1533153335
+    },
+    {
+      "testcase": "official:optimization:loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.small.in",
+      "cycles": 816410
+    },
+    {
+      "testcase": "official:optimization:loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.large.in",
+      "cycles": 11829146148
+    },
+    {
+      "testcase": "official:optimization:loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/loop-state-merges/acc-rotations-swaps-and-multiple-loop-edges.large-variant.in",
+      "cycles": 14191465473
+    },
+    {
+      "testcase": "official:optimization:matrix-multiply/acc-matrix-multiply.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/matrix-multiply/acc-matrix-multiply.small.in",
+      "cycles": 508829
+    },
+    {
+      "testcase": "official:optimization:matrix-multiply/acc-matrix-multiply.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/matrix-multiply/acc-matrix-multiply.large.in",
+      "cycles": 4536772975
+    },
+    {
+      "testcase": "official:optimization:matrix-multiply/acc-matrix-multiply.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/matrix-multiply/acc-matrix-multiply.large-variant.in",
+      "cycles": 8801777241
+    },
+    {
+      "testcase": "official:optimization:merge-sort/acc-merge-sort.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/merge-sort/acc-merge-sort.small.in",
+      "cycles": 821133
+    },
+    {
+      "testcase": "official:optimization:merge-sort/acc-merge-sort.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/merge-sort/acc-merge-sort.large.in",
+      "cycles": 4115948138
+    },
+    {
+      "testcase": "official:optimization:merge-sort/acc-merge-sort.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/merge-sort/acc-merge-sort.large-variant.in",
+      "cycles": 8667039497
+    },
+    {
+      "testcase": "official:optimization:prime-sieve/acc-prime-sieve.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/prime-sieve/acc-prime-sieve.small.in",
+      "cycles": 194610
+    },
+    {
+      "testcase": "official:optimization:prime-sieve/acc-prime-sieve.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/prime-sieve/acc-prime-sieve.large.in",
+      "cycles": 1129119879
+    },
+    {
+      "testcase": "official:optimization:prime-sieve/acc-prime-sieve.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/prime-sieve/acc-prime-sieve.large-variant.in",
+      "cycles": 2283937956
+    },
+    {
+      "testcase": "official:optimization:recursive-heap-tree/acc-recursive-heap-tree.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/recursive-heap-tree/acc-recursive-heap-tree.small.in",
+      "cycles": 677140
+    },
+    {
+      "testcase": "official:optimization:recursive-heap-tree/acc-recursive-heap-tree.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/recursive-heap-tree/acc-recursive-heap-tree.large.in",
+      "cycles": 2655403801
+    },
+    {
+      "testcase": "official:optimization:recursive-heap-tree/acc-recursive-heap-tree.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/recursive-heap-tree/acc-recursive-heap-tree.large-variant.in",
+      "cycles": 5311172385
+    },
+    {
+      "testcase": "official:optimization:scalar-optimization/acc-scalar-optimization.rx@optimization",
+      "io": 1,
+      "input": "tests/official/optimization/scalar-optimization/acc-scalar-optimization.small.in",
+      "cycles": 111689
+    },
+    {
+      "testcase": "official:optimization:scalar-optimization/acc-scalar-optimization.rx@optimization",
+      "io": 2,
+      "input": "tests/official/optimization/scalar-optimization/acc-scalar-optimization.large.in",
+      "cycles": 5380004177
+    },
+    {
+      "testcase": "official:optimization:scalar-optimization/acc-scalar-optimization.rx@optimization",
+      "io": 3,
+      "input": "tests/official/optimization/scalar-optimization/acc-scalar-optimization.large-variant.in",
+      "cycles": 6456004153
+    }
+  ]
+}
