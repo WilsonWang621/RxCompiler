@@ -19,8 +19,8 @@ class RegisterAllocator{
 private:
     static std::vector<std::optional<std::uint8_t>> assignRegisters(
         const std::vector<std::optional<LiveInterval>> &intervals){
-        constexpr std::array<std::uint8_t, 3> callerSaved{29, 30, 31}; // t4–t6
-        static_assert(codegenScratchRegister < callerSaved.front() || codegenScratchRegister > callerSaved.back());
+        constexpr std::array<std::uint8_t, 11> callerSaved{10, 11, 12, 13, 14, 15, 16, 17, 29, 30, 31}; // a0–a7, t4–t6
+        static_assert(codegenScratchRegister > 17 && codegenScratchRegister < 29);
         std::array<std::optional<std::size_t>, callerSaved.size()> callerActive{};
         std::array<std::optional<std::size_t>, calleeSavedRegisters.size()> calleeActive{};
 
@@ -33,19 +33,32 @@ private:
             return std::pair{intervals[lhs]->start, lhs} < std::pair{intervals[rhs]->start, rhs};
         });
 
+        // 先让可重算的值让出寄存器。跨调用的值可选寄存器更少，优先保留。
+        // 其余区间按读写密度估算落栈代价，代价相同时先驱逐结束更晚的值。
+        const auto cheaperToSpill = [&](std::size_t lhs, std::size_t rhs){
+            const auto &left = *intervals[lhs];
+            const auto &right = *intervals[rhs];
+            if(bool(left.rematerialize) != bool(right.rematerialize)) return left.rematerialize != nullptr;
+            if(left.crossesCall != right.crossesCall) return !left.crossesCall;
+            const auto leftCost = static_cast<double>(left.accesses) / (left.end - left.start + 1);
+            const auto rightCost = static_cast<double>(right.accesses) / (right.end - right.start + 1);
+            if(leftCost != rightCost) return leftCost < rightCost;
+            return left.end > right.end;
+        };
+
         std::vector<std::optional<std::uint8_t>> assignments(intervals.size());
         for(const auto id : order){
             const auto &current = *intervals[id];
+            const auto forbidden = current.callClobbers | current.fixedRegisters;
             std::optional<std::size_t> *slot = nullptr;
             std::uint8_t reg = 0;
             const auto consider = [&](const auto &pool, auto &active){
                 for(std::size_t index = 0; index < pool.size(); ++index){
-                    if(current.callClobbers.test(pool[index])) continue;
+                    if(forbidden.test(pool[index])) continue;
                     auto &occupant = active[index];
                     // 区间包含 end。旧区间结束于当前 start 之前才可回收。
                     if(occupant && intervals[*occupant]->end < current.start) occupant.reset();
-                    if(!occupant || (intervals[*occupant]->end > current.end &&
-                        (!slot || intervals[*occupant]->end > intervals[**slot]->end))){
+                    if(!occupant || cheaperToSpill(*occupant, slot ? **slot : id)){
                         slot = &occupant;
                         reg = pool[index];
                     }
@@ -53,7 +66,8 @@ private:
                 }
             };
             consider(callerSaved, callerActive);
-            if(current.crossesCall && (!slot || *slot)) consider(calleeSavedRegisters, calleeActive);
+            // 先复用调用者保存的寄存器，再考虑需要在函数入口和出口保存、恢复的 s0–s11。
+            if(!slot || *slot) consider(calleeSavedRegisters, calleeActive);
             if(!slot) continue;
             if(*slot) assignments[**slot].reset();
             assignments[id] = reg;
@@ -82,7 +96,7 @@ public:
         std::vector<FrameIndex> spillSlots(intervals.size());
         std::size_t spillCount = 0;
         for(std::size_t id = 0; id < intervals.size(); ++id){
-            if(intervals[id] && !assignments[id]){
+            if(intervals[id] && !assignments[id] && !intervals[id]->rematerialize){
                 spillSlots[id] = FrameIndex{static_cast<std::uint32_t>(firstSlot + spillCount)};
                 ++spillCount;
             }
@@ -96,6 +110,11 @@ public:
             // 遍历原指令时，把改写后的指令及所需的 lw、sw 追加到当前块的新列表。
             auto &rewritten = rewrittenBlocks.emplace_back();
             for(auto instruction : node.block->instructions){
+                // 栈地址相对 sp 固定，立即数与栈地址均可在使用处直接重算。
+                if(instruction.opcode == Op::Li || instruction.opcode == Op::FrameAddr){
+                    const auto *def = std::get_if<VirtualReg>(&instruction.operands.at(0));
+                    if(def && !assignments[def->id] && intervals[def->id]->rematerialize) continue;
+                }
                 std::uint8_t nextUseRegister = firstUseRegister;
                 std::optional<FrameIndex> defSlot;
 
@@ -107,22 +126,28 @@ public:
                         operand = PhysicalReg{*assigned, reg->role};
                         continue;
                     }
-                    const auto slot = spillSlots[reg->id];
                     if(reg->role == Role::Use){
                         if(nextUseRegister > lastUseRegister){
                             throw std::logic_error("too many virtual register uses");
                         }
                         const auto scratch = nextUseRegister++;
-                        rewritten.push_back({Op::Lw, {PhysicalReg{scratch, Role::Def}, slot}});
+                        const PhysicalReg destination{scratch, Role::Def};
+                        if(const auto *source = intervals[reg->id]->rematerialize){
+                            rewritten.push_back({source->opcode, {destination, source->operands.at(1)}});
+                        }
+                        else rewritten.push_back({Op::Lw, {destination, spillSlots[reg->id]}});
                         operand = PhysicalReg{scratch, Role::Use};
                     }
                     else{
                         if(defSlot) throw std::logic_error("multiple virtual register definitions");
-                        defSlot = slot;
+                        defSlot = spillSlots[reg->id];
                         operand = PhysicalReg{defRegister, Role::Def};
                     }
                 }
 
+                if(instruction.opcode == Op::Copy &&
+                   std::get<PhysicalReg>(instruction.operands.at(0)).id ==
+                   std::get<PhysicalReg>(instruction.operands.at(1)).id) continue;
                 rewritten.push_back(std::move(instruction));
                 if(defSlot){
                     rewritten.push_back({Op::Sw, {PhysicalReg{defRegister, Role::Use}, *defSlot}});

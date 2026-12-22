@@ -14,6 +14,10 @@ struct LiveInterval{
     std::size_t end; // 包含此位置。
     bool crossesCall = false;
     std::bitset<32> callClobbers = {};
+    std::bitset<32> fixedRegisters = {}; // 形参、实参和返回值占用的物理寄存器。
+    std::size_t accesses = 0;
+    std::size_t definitions = 0;
+    const MachineInstruction *rematerialize = nullptr; // 指向改写前的唯一可重算定义。
 };
 
 // 按 vreg ID 索引。未出现在 MIR 中的 vreg 没有区间。
@@ -38,38 +42,54 @@ inline std::vector<std::optional<LiveInterval>> buildLiveIntervals(const Machine
         auto live = liveness[index].liveOut;
         for(const auto id : live) includePosition(id, blockEnd - 1);
 
+        // 调用约定把形参读取、实参准备、结果搬运分别放在单个块内。
+        // 倒扫时同步跟踪尚未读取的参数寄存器，避免传参时提前覆盖。
+        std::bitset<32> fixed;
         auto usePosition = blockEnd;
         for(auto instruction = instructions.rbegin(); instruction != instructions.rend(); ++instruction){
             usePosition -= 2;
             const auto defPosition = usePosition + 1;
-            // 倒扫时先移除定义，再加入读取。无后续读取的定义也会占用写入位置。
+            std::bitset<32> clobbers;
+            for(const auto &operand : instruction->operands){
+                const auto *reg = std::get_if<PhysicalReg>(&operand);
+                if(reg && reg->role == Role::Def) clobbers.set(reg->id);
+            }
+
+            // 写虚拟寄存器时须避开仍要使用的物理值，包括还没取出的入口形参。
             for(const auto &operand : instruction->operands){
                 const auto *reg = std::get_if<VirtualReg>(&operand);
                 if(reg && reg->role == Role::Def){
-                    includePosition(reg->id, defPosition);
+                    auto &interval = includePosition(reg->id, defPosition);
+                    interval.fixedRegisters |= fixed | clobbers;
+                    ++interval.accesses;
+                    // φ 降低后同一 vreg 可能有多个定义，不能任取一个来重算。
+                    const auto op = instruction->opcode;
+                    ++interval.definitions;
+                    const bool canRepeat = op == MachineOpcode::FrameAddr || op == MachineOpcode::Li;
+                    interval.rematerialize = interval.definitions == 1 && canRepeat ? &*instruction : nullptr;
                     live.erase(reg->id);
                 }
             }
 
-            // 此刻 live 中的值需要跨过调用，实参读取和返回值写入位于 Call 两侧。
-            if(instruction->opcode == MachineOpcode::Call){
-                std::bitset<32> clobbers;
-                for(const auto &operand : instruction->operands){
-                    const auto *reg = std::get_if<PhysicalReg>(&operand);
-                    if(reg && reg->role == Role::Def) clobbers.set(reg->id);
-                }
+            // 跨过实参写入或 Call 的虚拟值不能分配到被破坏的寄存器。
+            if(clobbers.any()){
                 for(const auto id : live){
-                    auto &interval = includePosition(id, defPosition);
-                    interval.crossesCall = true;
-                    interval.callClobbers |= clobbers;
+                    auto &interval = *intervals[id];
+                    if(instruction->opcode == MachineOpcode::Call){
+                        interval.crossesCall = true;
+                        interval.callClobbers |= clobbers;
+                    }
+                    else interval.fixedRegisters |= clobbers;
                 }
+                fixed &= ~clobbers;
             }
-
             for(const auto &operand : instruction->operands){
-                const auto *reg = std::get_if<VirtualReg>(&operand);
-                if(reg && reg->role == Role::Use){
-                    includePosition(reg->id, usePosition);
+                if(const auto *reg = std::get_if<VirtualReg>(&operand); reg && reg->role == Role::Use){
+                    ++includePosition(reg->id, usePosition).accesses;
                     live.insert(reg->id);
+                }
+                if(const auto *reg = std::get_if<PhysicalReg>(&operand); reg && reg->role == Role::Use){
+                    fixed.set(reg->id);
                 }
             }
         }

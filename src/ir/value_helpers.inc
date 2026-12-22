@@ -158,6 +158,15 @@ IRExprResult IRGenerator::generateEquality(const rx::ast::BinaryExpr &expression
     const auto right = generatePlaceOrTemporary(expression.right());
     if(!right) return {{}, true};
     auto &builder = context_.builder;
+    // 保留先取两侧地址、再读取两侧值的顺序。标量直接比较，让 mem2reg 和 SCCP 看见操作数。
+    const auto &info = context_.model->types.get(left->type);
+    if(info.isInteger() || info.kind() == TypeKind::Bool){
+        const auto type = context_.typeLowering.lowerStorageType(left->type, *context_.model);
+        const auto a = builder.createLoad(type, left->address);
+        const auto b = builder.createLoad(type, right->address);
+        const auto predicate = expression.op() == "==" ? IRComparePredicate::Eq : IRComparePredicate::Ne;
+        return {builder.createCompare(predicate, a, b), false};
+    }
     auto result = builder.createCall(valueHelper(left->type, false), {left->address, right->address}).value();
     if(expression.op() == "!=") result = builder.createBinary(IROpcode::Xor, result, boolean(true));
     return {result, false};
