@@ -33,15 +33,20 @@ private:
             return std::pair{intervals[lhs]->start, lhs} < std::pair{intervals[rhs]->start, rhs};
         });
 
-        // 先让可重算的值让出寄存器。跨调用的值可选寄存器更少，优先保留。
-        // 其余区间按读写密度估算落栈代价，代价相同时先驱逐结束更晚的值。
+        // 驱逐会让整个区间落栈，按读取次数估计重载代价，代价相同时先驱逐结束更晚的值。
         const auto cheaperToSpill = [&](std::size_t lhs, std::size_t rhs){
             const auto &left = *intervals[lhs];
             const auto &right = *intervals[rhs];
-            if(bool(left.rematerialize) != bool(right.rematerialize)) return left.rematerialize != nullptr;
-            if(left.crossesCall != right.crossesCall) return !left.crossesCall;
-            const auto leftCost = static_cast<double>(left.accesses) / (left.end - left.start + 1);
-            const auto rightCost = static_cast<double>(right.accesses) / (right.end - right.start + 1);
+            const auto spillCost = [](const LiveInterval &interval){
+                const auto uses = interval.accesses - interval.definitions;
+                const auto base = interval.definitions > 1 ? 5.0 : 6.0;
+                const auto cost = (uses + base) * (interval.rematerialize ? 0.5 : 1.0);
+                // 跨调用区间涉及的固定寄存器越多，保留权重越低。
+                if(!interval.crossesCall) return cost;
+                return cost * 4 / std::max(1.0, interval.fixedRegisters.count() - 2.0);
+            };
+            const auto leftCost = spillCost(left);
+            const auto rightCost = spillCost(right);
             if(leftCost != rightCost) return leftCost < rightCost;
             return left.end > right.end;
         };
