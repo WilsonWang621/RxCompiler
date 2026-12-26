@@ -4,6 +4,14 @@
 
 使用 C++17、ANTLR 4.13.2 和 CMake 实现的 [Rx 语言](https://acmclasscourse-2025.github.io/rx-compiler-specification/)编译器，包含 AST 前端、语义分析、LLVM IR 生成和 RV32IM 后端。
 
+## 从 Rx 源码到 RISC-V 汇编
+
+![编译器解析 Rx 源码并检查语义，依次执行 mem2reg、SCCP 和 LICM。codegen 路径继续选择指令、分配寄存器并生成 RV32IM 汇编。](assets/compiler-pipeline/rx-pipeline-zh.svg)
+
+两条路径执行相同的 [IR 优化](src/optimization/passManager.hpp)，随后由[驱动程序](src/driver.cpp#L154-L161)按 `--stage` 分流。`ir` 将 LLVM IR 写入 `.ll` 文件。`codegen` 把内存中的 IR 模块直接交给 [RV32IM 后端](src/codegen/code_generator.hpp)，再将生成的汇编写入 `.s` 文件。
+
+[下载 Archify 交互图（ZIP）](assets/compiler-pipeline/archify.zip?raw=true)。解压后用浏览器打开 `rx-pipeline-zh.html`，点击右上角的「静态」即可播放动画。点击节点可以查看对应的源码文件和行号。
+
 ## 当前进度
 
 - 已接入词法分析、语法分析、语法错误诊断和 AST 打印；正在逐步扩展 AST 构建支持。

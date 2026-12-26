@@ -4,6 +4,14 @@
 
 A [Rx language](https://acmclasscourse-2025.github.io/rx-compiler-specification/) compiler implemented with C++17, ANTLR 4.13.2 and CMake, with an AST frontend, semantic analysis, LLVM IR generation and an RV32IM backend.
 
+## From Rx source to RISC-V assembly
+
+![The compiler parses Rx, checks types and runs mem2reg, SCCP and LICM. The codegen path continues through instruction selection and register allocation to RV32IM assembly.](assets/compiler-pipeline/rx-pipeline-en.svg)
+
+Both stages run the same [optimization passes](src/optimization/passManager.hpp). At the [output step](src/driver.cpp#L154-L161), `--stage ir` writes LLVM IR to `.ll`. `--stage codegen` passes the in-memory module straight to the [RV32IM backend](src/codegen/code_generator.hpp), which produces assembly for the driver to write to `.s`.
+
+[Download the interactive Archify diagrams (ZIP)](assets/compiler-pipeline/archify.zip?raw=true). Extract the archive and open `rx-pipeline-en.html` in a browser. Click **Still** to start the animation or select a node to see the corresponding source files and line numbers.
+
 ## Current status
 
 - Lexing, parsing, syntax diagnostics and AST printing are wired up; AST construction support is being expanded incrementally.

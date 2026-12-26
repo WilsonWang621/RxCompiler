@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 40 772 376" width="1544" height="752" role="img" lang="en" aria-labelledby="title desc">
+  <!-- Archify workflow preview. The source and license are in archify.zip. -->
+  <title id="title">Rx compiler · From source to RISC-V assembly</title>
+  <desc id="desc">The three shared passes run from right to left. Follow codegen down to the backend, or ir left to LLVM IR.</desc>
+  <style>
+    svg { --ink:#122238; --muted:#43556c; --lane:#f7f9fc; --line:#d0dbe7; --link:#07856f; --spark:#0065dc; --mask:white }
+    text { font-family:system-ui, "Noto Sans CJK SC", sans-serif; fill:var(--ink) }
+    .c-lane { fill:var(--lane); stroke:var(--line) }
+    .t-muted { fill:var(--muted) }
+    .t-primary { font-size:11px; font-weight:650; transform:translateY(-4px) }
+    svg[lang="en"] .t-primary { font-size:10.5px }
+    svg[lang="en"] #node-select .t-primary { font-size:9.5px }
+    .step .t-muted, #node-llvm .t-muted { font-size:8.6px; transform:translateY(-1.5px) }
+    #node-generate .t-muted { font-size:7.7px }
+    .c-external { fill:#e8eef6; stroke:#70849f }
+    .c-frontend { fill:#dcf5ff; stroke:#0991b3 }
+    .c-messagebus { fill:#fff0e2; stroke:#ec7025 }
+    .c-cloud { fill:#fff5da; stroke:#d49620 }
+    .c-backend { fill:#d9f8ed; stroke:#0b9a7b }
+    .c-database { fill:#efe9ff; stroke:#835be0 }
+    .semantic-sigil { fill:none; stroke:var(--muted); stroke-width:1.6 }
+    .sigil-fill { fill:var(--muted) }
+    .c-mask { fill:var(--mask); stroke:var(--line); stroke-width:.7; rx:7px }
+    .tag text { font-size:8.6px; font-weight:650 }
+    .a-default { stroke:var(--muted) }
+    .m-default { fill:var(--muted) }
+    .a-emphasis { stroke:var(--link) }
+    .m-emphasis,.t-edge-emphasis { fill:var(--link) }
+    .pulse { fill:none; opacity:0; stroke:var(--spark); stroke-width:4; stroke-linecap:round; stroke-dasharray:20 120 }
+    @media (prefers-color-scheme:dark) {
+      svg { --ink:#f2f6ff; --muted:#b7c7da; --lane:#101925; --line:#304057; --link:#5adcb7; --spark:#7bcfff; --mask:#152339 }
+      .c-external { fill:#202e41; stroke:#879dbb }
+      .c-frontend { fill:#0c3249; stroke:#39cafa }
+      .c-messagebus { fill:#392a27; stroke:#fc9751 }
+      .c-cloud { fill:#332a1f; stroke:#edb549 }
+      .c-backend { fill:#103832; stroke:#46d7ae }
+      .c-database { fill:#30274c; stroke:#ac91ff }
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      .step rect { animation:visit 11.7s ease-out calc(var(--step) * .65s) infinite }
+      .pulse { animation:travel 11.7s linear calc(var(--step) * .65s + .22s) infinite }
+      @keyframes visit {
+        0%, 11%, 100% { stroke-width:1.5 }
+        1%, 5% { stroke-width:3; stroke:var(--spark); filter:drop-shadow(0 0 3px var(--spark)) }
+      }
+      @keyframes travel {
+        0% { opacity:0; stroke-dashoffset:20 }
+        .5%, 3% { opacity:1 }
+        4%, 100% { opacity:0; stroke-dashoffset:-100 }
+      }
+    }
+  </style>
+  <defs><marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" class="m-default"/></marker><marker id="arrowhead-emphasis" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" class="m-emphasis"/></marker></defs>
+  <rect x="40" y="52" width="748" height="104" rx="10" class="c-lane" stroke-width="1"/>
+  <text x="54" y="74" class="t-muted" font-size="10" font-weight="600">01 / Source and semantic analysis</text>
+  <rect x="40" y="176" width="748" height="104" rx="10" class="c-lane" stroke-width="1"/>
+  <text x="54" y="198" class="t-muted" font-size="10" font-weight="600">02 / IR generation and optimization</text>
+  <rect x="40" y="300" width="748" height="104" rx="10" class="c-lane" stroke-width="1"/>
+  <text x="54" y="322" class="t-muted" font-size="10" font-weight="600">03 / RV32IM backend</text>
+  <path d="M 394 367 L 436 367" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 394 367 L 436 367" pathLength="100" style="--step:12"/>
+  <path d="M 528 367 L 560 367" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 528 367 L 560 367" pathLength="100" style="--step:13"/>
+  <path d="M 528 119 L 560 119" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 528 119 L 560 119" pathLength="100" style="--step:3"/>
+  <path d="M 730 145 L 730 217" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 730 145 L 730 217" pathLength="100" style="--step:5"/>
+  <path d="M 684 243 L 652 243" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 684 243 L 652 243" pathLength="100" style="--step:6"/>
+  <path d="M 302 243 L 270 243" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 302 243 L 270 243" pathLength="100" style="--step:9"/>
+  <path d="M 652 367 L 684 367" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 652 367 L 684 367" pathLength="100" style="--step:14"/>
+  <path d="M 270 119 L 302 119" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 270 119 L 302 119" pathLength="100" style="--step:1"/>
+  <path d="M 178 243 L 140 243" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+  <path d="M 224 269 L 224 341" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 224 269 L 224 341" pathLength="100" style="--step:10"/>
+  <path d="M 652 119 L 684 119" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 652 119 L 684 119" pathLength="100" style="--step:4"/>
+  <path d="M 394 119 L 436 119" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 394 119 L 436 119" pathLength="100" style="--step:2"/>
+  <path d="M 560 243 L 528 243" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 560 243 L 528 243" pathLength="100" style="--step:7"/>
+  <path d="M 436 243 L 394 243" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 436 243 L 394 243" pathLength="100" style="--step:8"/>
+  <path d="M 270 367 L 302 367" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 270 367 L 302 367" pathLength="100" style="--step:11"/>
+  <path d="M 140 119 L 178 119" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/><path class="pulse" d="M 140 119 L 178 119" pathLength="100" style="--step:0"/>
+  <g id="node-source" class="step" style="--step:0"><rect x="48" y="93" width="92" height="52" rx="8" class="c-external" stroke-width="1.5"/>
+    <g class="semantic-sigil s-external" transform="translate(54 99) scale(0.6875)"><circle cx="8" cy="8" r="5"/><path d="m7 5.4 3.6 2.6L7 10.6Z" class="sigil-fill"/></g>
+    <text x="94" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">program.rx</text><text x="94" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Read source file</text>
+  </g>
+  <g id="node-lexer" class="step" style="--step:1"><rect x="178" y="93" width="92" height="52" rx="8" class="c-frontend" stroke-width="1.5"/>
+    <text x="224" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Lexer</text><text x="224" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Token stream</text>
+  </g>
+  <g id="node-parser" class="step" style="--step:2"><rect x="302" y="93" width="92" height="52" rx="8" class="c-frontend" stroke-width="1.5"/>
+    <text x="348" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Parser</text><text x="348" y="137.3" class="t-muted" font-size="8" text-anchor="middle">crate parse tree</text>
+  </g>
+  <g id="node-ast" class="step" style="--step:3"><rect x="436" y="93" width="92" height="52" rx="8" class="c-frontend" stroke-width="1.5"/>
+    <text x="482" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Build AST</text><text x="482" y="137.3" class="t-muted" font-size="8" text-anchor="middle">ASTBuilder</text>
+  </g>
+  <g id="node-names" class="step" style="--step:4"><rect x="560" y="93" width="92" height="52" rx="8" class="c-frontend" stroke-width="1.5"/>
+    <text x="606" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Declarations</text><text x="606" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Items and impl</text>
+  </g>
+  <g id="node-check" class="step" style="--step:5"><rect x="684" y="93" width="92" height="52" rx="8" class="c-frontend" stroke-width="1.5"/>
+    <text x="730" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Check types</text><text x="730" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Types and bodies</text>
+  </g>
+  <g id="node-llvm"><rect x="48" y="217" width="92" height="52" rx="8" class="c-database" stroke-width="1.5"/>
+    <g class="semantic-sigil s-database" transform="translate(54 223) scale(0.6875)"><circle cx="8" cy="8" r="5.3"/><rect x="6.1" y="6.1" width="3.8" height="3.8" rx=".5" class="sigil-fill"/></g>
+    <text x="94" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">program.ll</text><text x="94" y="261.3" class="t-muted" font-size="8" text-anchor="middle">LLVM IR text</text>
+  </g>
+  <g id="node-module" class="step" style="--step:10"><rect x="178" y="217" width="92" height="52" rx="8" class="c-messagebus" stroke-width="1.5"/>
+    <g class="semantic-sigil s-messagebus" transform="translate(184 223) scale(0.6875)"><path d="M8 2.2 13.8 8 8 13.8 2.2 8Z"/></g>
+    <text x="224" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">IRModule</text><text x="224" y="261.3" class="t-muted" font-size="8" text-anchor="middle">By --stage</text>
+  </g>
+  <g id="node-hoist" class="step" style="--step:9"><rect x="302" y="217" width="92" height="52" rx="8" class="c-cloud" stroke-width="1.5"/>
+    <text x="338.8" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LICM</text><text x="348" y="255" class="t-muted" font-size="8" text-anchor="middle">Hoist invariants</text>
+  </g>
+  <g id="node-propagate" class="step" style="--step:8"><rect x="436" y="217" width="92" height="52" rx="8" class="c-cloud" stroke-width="1.5"/>
+    <text x="472.8" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">SCCP</text><text x="482" y="255" class="t-muted" font-size="8" text-anchor="middle">Fold branches</text>
+  </g>
+  <g id="node-promote" class="step" style="--step:7"><rect x="560" y="217" width="92" height="52" rx="8" class="c-cloud" stroke-width="1.5"/>
+    <text x="606" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">mem2reg</text><text x="606" y="261.3" class="t-muted" font-size="8" text-anchor="middle">Promote to SSA</text>
+  </g>
+  <g id="node-generate" class="step" style="--step:6"><rect x="684" y="217" width="92" height="52" rx="8" class="c-messagebus" stroke-width="1.5"/>
+    <text x="730" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Build IR</text><text x="730" y="260.6" class="t-muted" font-size="7.3" text-anchor="middle">AST + SemanticModel</text>
+  </g>
+  <g id="node-select" class="step" style="--step:11"><rect x="178" y="341" width="92" height="52" rx="8" class="c-backend" stroke-width="1.5"/>
+    <text x="224" y="374" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">Select opcodes</text><text x="224" y="388.6" class="t-muted" font-size="8" text-anchor="middle">φ to edge copies</text>
+  </g>
+  <g id="node-abi" class="step" style="--step:12"><rect x="302" y="341" width="92" height="52" rx="8" class="c-backend" stroke-width="1.5"/>
+    <text x="348" y="373" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Lower calls</text><text x="348" y="385.3" class="t-muted" font-size="8" text-anchor="middle">a0–a7 and stack</text>
+  </g>
+  <g id="node-allocate" class="step" style="--step:13"><rect x="436" y="341" width="92" height="52" rx="8" class="c-backend" stroke-width="1.5"/>
+    <text x="482" y="373" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Registers</text><text x="482" y="385.3" class="t-muted" font-size="8" text-anchor="middle">Linear scan</text>
+  </g>
+  <g id="node-layout" class="step" style="--step:14"><rect x="560" y="341" width="92" height="52" rx="8" class="c-backend" stroke-width="1.5"/>
+    <text x="606" y="373" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Frame layout</text><text x="606" y="385.3" class="t-muted" font-size="8" text-anchor="middle">Then relax jumps</text>
+  </g>
+  <g id="node-assembly" class="step" style="--step:15"><rect x="684" y="341" width="92" height="52" rx="8" class="c-database" stroke-width="1.5"/>
+    <g class="semantic-sigil s-database" transform="translate(690 347) scale(0.6875)"><circle cx="8" cy="8" r="5.3"/><path d="m5.2 8 1.8 1.8 3.8-4"/></g>
+    <text x="730" y="373" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">program.s</text><text x="730" y="385.3" class="t-muted" font-size="8" text-anchor="middle">RV32IM assembly</text>
+  </g>
+  <g class="tag"><rect x="713" y="171" width="34" height="14" rx="3" class="c-mask"/><text x="730" y="181" class="t-edge-emphasis" font-size="8" text-anchor="middle">valid</text></g>
+  <g class="tag"><rect x="144" y="223" width="30" height="14" rx="3" class="c-mask"/><text x="159" y="233" class="t-muted" font-size="8" text-anchor="middle">ir</text></g>
+  <g class="tag"><rect x="197.2" y="295" width="53.6" height="14" rx="3" class="c-mask"/><text x="224" y="305" class="t-edge-emphasis" font-size="8" text-anchor="middle">codegen</text></g>
+  <g class="tag"><rect x="398" y="99" width="34" height="14" rx="3" class="c-mask"/><text x="415" y="109" class="t-edge-emphasis" font-size="8" text-anchor="middle">valid</text></g>
+</svg>
